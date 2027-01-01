@@ -4,10 +4,12 @@ const fs = require('fs'), path = require('path'), { chromium } = require('playwr
 const H = require('./heroes'), B = require('./beasts');
 const out = path.resolve(process.argv[2]), only = process.argv[3] || '';
 const IDS = ['jian', 'fan', 'lotus', 'rifle', 'shade', 'tiger'];
-const CLIPS = 'idle run jump fall jab cross uppercut kick airKick attack hit prone climb A1'.split(' ');
+const CLIPS = 'idle run jump fall jab cross uppercut kick airKick attack hit prone climb cast A1 A2 A3 A4 A5 A6'.split(' ');
 const jobs = [];
 const sheet = fn => H.svg(1536, 192, H.seq(8, i => H.g(i * 192, 0, H.unify(fn(i)))));
-IDS.forEach((id, n) => CLIPS.forEach(c => jobs.push([`heroes/${id}/${c}`, () => sheet(i => H.art(n, c, i)), 1536, 192])));
+// นักบวชมีท่า A1–A3 และใช้ท่า cast แทน ส่วนอาชีพอื่นไม่ใช้ cast
+const has = (id, c) => id === 'lotus' ? !/A[456]/.test(c) : c !== 'cast';
+IDS.forEach((id, n) => CLIPS.filter(c => has(id, c)).forEach(c => jobs.push([`heroes/${id}/${c}`, () => sheet(i => H.art(n, c, i)), 1536, 192])));
 B.roster.forEach((_, n) => ['idle', 'move', 'attack', 'hit', 'defeat'].forEach(c =>
   jobs.push([`monsters/M${String(n + 1).padStart(2, '0')}/${c}`, () => sheet(i => B.beast(n, c, i)), 1536, 192])));
 try { for (const s of require('./scenery')) jobs.push([`scenery/${s.id}`, () => {
@@ -16,6 +18,7 @@ try { for (const s of require('./scenery')) jobs.push([`scenery/${s.id}`, () => 
   return s.id.endsWith('ground') ? v.replaceAll('x1=".3"', 'x1="0"').replaceAll('x2=".6"', 'x2="0"') : v;
 }, s.w, s.h]); }
 catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+for (const s of require('./icons')) jobs.push([s.id, () => H.svg(s.w, s.h, s.draw()), s.w, s.h]);
 (async () => {
   const todo = jobs.filter(j => j[0].includes(only)), b = await chromium.launch();
   await Promise.all([0, 1, 2, 3].map(async () => {

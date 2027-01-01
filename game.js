@@ -19,11 +19,49 @@ function img(path) {
 const heroImg = (h, k) => img(`assets/heroes/${h.id}/${k}.webp`);
 const mobImg = (m, k) => img(`assets/monsters/${m.code}/${k}.webp`);
 const sceneImg = k => img(`assets/scenery/${STAGES[stage]}/${k}.webp`);
-// โหลดล่วงหน้า กันภาพหายตอนเปลี่ยนท่าหรือเปลี่ยนด่าน
-function preload() {
-  for (const k in player.hero.clips) heroImg(player.hero, k);
-  for (const m of mobs) for (const k in m.def.clips) mobImg(m.def, k);
-  for (const k of ['ground', 'island240', 'island480', 'island840', 'rope', 'deco0', 'deco1', 'deco2']) sceneImg(k);
+// ---------- โหลดทรัพยากรทั้งหมดตอนเปิดเกม ----------
+const load = { done: 0, total: 1, bad: 0 };
+function allAssets() {
+  const out = [];
+  for (const h of DATA.heroes) {
+    for (const k in h.clips) out.push(`assets/heroes/${h.id}/${k}.webp`);
+    for (const s of SKILLS[h.id]) out.push(`assets/skills/${h.id}-${s.key}.webp`);
+  }
+  for (const m of DATA.monsters) for (const k in m.clips) out.push(`assets/monsters/${m.code}/${k}.webp`);
+  for (const r of STAGES) {
+    out.push(`assets/bg/${r}.jpg`);
+    for (const k of ['ground', 'island240', 'island480', 'island840', 'rope', 'deco0', 'deco1', 'deco2']) out.push(`assets/scenery/${r}/${k}.webp`);
+  }
+  for (const k in USABLE) out.push(`assets/items/${k}.webp`);
+  for (let t = 0; t < TIER_NAME.length; t++) {
+    for (const k in SLOTS) if (k !== 'weapon') out.push(`assets/items/${k}-${t}.webp`);
+    for (const h in WEAPON_NAME) out.push(`assets/items/weapon-${h}-${t}.webp`);
+  }
+  return out;
+}
+// โหลดพร้อมกันทีละ 12 ไฟล์ ไฟล์ที่พลาดลองใหม่ 2 ครั้งก่อนข้าม
+async function loadAll() {
+  const list = allAssets(); load.total = list.length;
+  const one = async path => {
+    for (let n = 0; n < 3; n++) {
+      const ok = await new Promise(r => {
+        const i = images[path] || (images[path] = new Image());
+        i.onload = () => r(true); i.onerror = () => r(false);
+        i.src = path + (n ? '?retry=' + n : '');
+      });
+      if (ok) return;
+      await new Promise(r => setTimeout(r, 600 * (n + 1)));
+    }
+    load.bad++; console.warn('โหลดไม่สำเร็จ', path);
+  };
+  let at = 0;
+  await Promise.all([...Array(12)].map(async () => { while (at < list.length) { await one(list[at++]); load.done++; } }));
+}
+// ถอดรหัสภาพของด่านนี้ล่วงหน้า กันกระตุกตอนใช้ท่าครั้งแรก
+function warmUp() {
+  const list = Object.keys(player.hero.clips).map(k => heroImg(player.hero, k));
+  for (const d of new Set(mobs.map(m => m.def))) for (const k of ['idle', 'move', 'attack']) list.push(mobImg(d, k));
+  for (const i of list) i.decode().catch(() => {});
 }
 
 // ---------- เสียง ----------
@@ -59,17 +97,21 @@ cv.addEventListener('pointerdown', e => {
 });
 
 // ---------- สถานะเกม ----------
-let state = 'select', sel = 0, stage = 0, score = 0, cam = 0, camY = 0, shake = 0, clock = 0;
-let player, mobs, respawns, ropes, platforms, shots, texts, drops, decos, dust = [], slashes = [], sparks = [];
+let state = 'load', sel = 0, stage = 0, score = 0, cam = 0, camY = 0, shake = 0, clock = 0;
+let player, mobs, respawns, ropes, platforms, shots, zones, texts, drops, decos, dust = [], slashes = [], sparks = [];
 
 function newPlayer(hero) {
-  return { hero, x: 120, y: FLOOR, vx: 0, vy: 0, dir: 1, hp: 100, mp: 50, lv: 1, xp: 0, ground: true,
-           clip: 'idle', t: 0, action: null, hitDone: new Set(), combo: 0, comboT: 0, inv: 0, drop: 0, rope: null, ropeCool: 0 };
+  const bag = Array(BAG_SIZE).fill(null), sv = readSave(hero.id);
+  bag[0] = { id: 'hp1', n: 10 }; bag[1] = { id: 'sp1', n: 10 };
+  const p = { hero, lv: 1, xp: 0, pts: 1, bag, eq: {}, sk: { A1: 1 }, hot: [{ item: 'hp1' }, { item: 'sp1' }, null, null, null, null, null, { skill: 'A1' }] };
+  if (sv) for (const k of ['lv', 'xp', 'pts', 'bag', 'eq', 'sk', 'hot']) if (sv[k] !== undefined) p[k] = sv[k];
+  return Object.assign(p, { x: 120, y: FLOOR, vx: 0, vy: 0, dir: 1, hp: 1, sp: 1, ground: true, clip: 'idle', t: 0, action: null, skill: null,
+    hitDone: new Set(), combo: 0, comboT: 0, inv: 0, drop: 0, rope: null, ropeCool: 0, buffs: [], cd: {}, potCd: 0, dash: null });
 }
 
 // area = ช่วงที่มอนสเตอร์ตัวนั้นเดินได้ (บนชานหรือบนพื้น)
 function newMob(def, x, boss, area) {
-  const hp = boss ? 240 + stage * 60 : 30 + stage * 10;
+  const hp = boss ? 420 + stage * 420 : 30 + stage * 36;
   return { def, x, y: area.y, area, dir: -1, home: x, boss, hp, max: hp, scale: boss ? 2.4 : 0.85, age: 0,
            clip: 'idle', t: Math.random(), cool: 1, struck: false, kb: 0 };
 }
@@ -107,7 +149,7 @@ function loadStage() {
   platforms.push({ x: ARENA + 180, y: FLOOR - 135, w: 240 }, { x: ARENA + 1180, y: FLOOR - 135, w: 240 });
   mobs.push(newMob(boss, LEVEL_W - 650, true, { y: FLOOR, l: ARENA + 60, r: LEVEL_W - 60 }));
 
-  shots = []; texts = []; drops = []; dust = []; slashes = []; sparks = [];
+  shots = []; zones = []; texts = []; drops = []; dust = []; slashes = []; sparks = [];
   decos = [];
   for (let x = 70, i = 0; x < LEVEL_W - 200; x += 210 + (i * 67) % 150, i++) {
     // ใต้ชานเตี้ยวางได้แค่ของเตี้ย ต้นไม้และโคมจะได้ไม่ทะลุชาน
@@ -115,10 +157,10 @@ function loadStage() {
     decos.push({ x, y: FLOOR, k, s: (k ? 1.7 : 2.3) + (i * 37 % 30) / 100 });
   }
   platforms.forEach((f, i) => { if (f.w > 300) decos.push({ x: f.x + f.w * (i % 2 ? 0.16 : 0.84), y: f.y, k: 1 + i % 2, s: 1.5 }); });
-  Object.assign(player, { x: 120, y: FLOOR, vx: 0, vy: 0, action: null, ground: true, inv: 1, rope: null });
-  player.hp = Math.min(100, player.hp + 40);
-  moveCamera(1);
-  preload();
+  Object.assign(player, { x: 120, y: FLOOR, vx: 0, vy: 0, action: null, ground: true, inv: 1, rope: null, dash: null, skill: null });
+  const st = stats();
+  player.hp = Math.min(st.hp, player.hp + st.hp * 0.4); player.sp = Math.min(st.sp, player.sp + st.sp * 0.4);
+  moveCamera(1); warmUp(); dirty();
 }
 
 const needXp = () => 100 + (player.lv - 1) * 60;
@@ -132,8 +174,15 @@ function moveCamera(k) {
 }
 
 function start() {
+  const sv = readSave(DATA.heroes[sel].id);
   player = newPlayer(DATA.heroes[sel]);
-  stage = 0; score = 0;
+  stage = sv && sv.stage < STAGES.length ? sv.stage : 0; score = sv ? sv.score || 0 : 0;
+  revive();
+}
+// เกิดใหม่ต้นด่าน เลเวลและของอยู่ครบ
+function revive() {
+  const st = stats();
+  player.hp = st.hp; player.sp = st.sp; player.buffs = []; player.cd = {};
   loadStage();
   state = 'play';
 }
@@ -141,57 +190,104 @@ function start() {
 function say(x, y, msg, color = '#fff') { texts.push({ x, y, msg, color, life: 0.8 }); }
 
 // ---------- การต่อสู้ ----------
-// hit = เฟรมที่ดาเมจออก, reach = ระยะด้านหน้า
+// pct = % ของพลังโจมตี, hit = เฟรมที่ดาเมจออก, reach = ระยะด้านหน้า
 const MOVES = {
-  jab:      { dmg: 8,  reach: 75,  hit: 3, fps: 24 },
-  cross:    { dmg: 10, reach: 80,  hit: 3, fps: 22 },
-  uppercut: { dmg: 15, reach: 85,  hit: 3, fps: 20 },
-  kick:     { dmg: 14, reach: 95,  hit: 3, fps: 18 },
-  airKick:  { dmg: 16, reach: 95,  hit: 2, fps: 16 },
-  attack:   { dmg: 18, reach: 130, hit: 3, fps: 18 },
-  A1:       { dmg: 45, reach: 260, hit: 4, fps: 14, cost: 25 },
+  jab:      { pct: 42,  reach: 75,  hit: 3, fps: 24 },
+  cross:    { pct: 52,  reach: 80,  hit: 3, fps: 22 },
+  uppercut: { pct: 78,  reach: 85,  hit: 3, fps: 20 },
+  kick:     { pct: 72,  reach: 95,  hit: 3, fps: 18 },
+  airKick:  { pct: 82,  reach: 95,  hit: 2, fps: 16 },
+  attack:   { pct: 92,  reach: 130, hit: 3, fps: 18 },
 };
+const CAST = { hit: 3, fps: 16 };
+const moveOf = p => p.skill ? CAST : MOVES[p.action];
 
 function act(name) {
-  const p = player, mv = MOVES[name];
-  if (mv.cost) {
-    if (p.mp < mv.cost) return say(p.x, p.y - 140, 'MP ไม่พอ', '#8cf');
-    p.mp -= mv.cost;
-    say(p.x, p.y - 160, p.hero.clips.A1.name, p.hero.color);
-    p.inv = Math.max(p.inv, 0.6);
-  }
-  p.action = name; p.clip = name; p.t = 0; p.hitDone = new Set(); p.fired = false; p.swung = false;
-  beep(mv.cost ? 700 : 320, mv.cost ? 0.3 : 0.07, 'sawtooth');
+  const p = player;
+  p.action = name; p.clip = name; p.t = 0; p.hitDone = new Set(); p.fired = false; p.swung = false; p.skill = null;
+  beep(320, 0.07, 'sawtooth');
 }
 
-function damageMob(m, dmg, dir) {
+function castSkill(key) {
+  const p = player, s = SKILLS[p.hero.id].find(s => s.key === key);
+  if (!s || !skillLv(key) || p.hp <= 0 || p.action || p.rope || p.cd[key] > 0) return;
+  if (p.sp < s.cost) return say(p.x, p.y - 150, 'SP ไม่พอ', '#8fd0ff');
+  p.sp -= s.cost; p.cd[key] = s.cd;
+  act(s.clip); p.skill = s; p.inv = Math.max(p.inv, 0.5);
+  say(p.x, p.y - 175, s.name, p.hero.color); beep(700, 0.3, 'sawtooth');
+}
+
+// ผลของสกิลเมื่อถึงเฟรมปล่อยท่า
+function releaseSkill(p, s) {
+  const pct = skillVal(s, skillLv(s.key)), color = p.hero.color, hits = s.hits;
+  const zone = o => zones.push({ kind: s.kind, x: p.x, y: p.y, dir: p.dir, r: s.reach, h: 130, left: hits, every: 0.1, t: 0, age: 0, pct, color, ...o });
+  const bolt = (o = {}) => shots.push({ x: p.x + p.dir * 50, y: p.y - 60, dir: p.dir, vy: 0, life: 0.9, color, pct, size: s.size || 1.5, pierce: true, seen: new Set(), ...o });
+  if (s.kind === 'slash') zone({ x: p.x + p.dir * s.reach / 2, r: s.reach / 2 + 20, pull: s.pull });
+  if (s.kind === 'nova') zone({ h: s.reach * 0.6 });
+  if (s.kind === 'rain') zone({ x: p.x + p.dir * (s.reach + 40), h: 260, every: 0.14, t: 0.18 });
+  if (s.kind === 'bolt') for (let i = 0, n = s.count || 1; i < n; i++) bolt({ vy: (i - (n - 1) / 2) * 130 });
+  if (s.kind === 'dash') {
+    p.dash = { t: 0.3, v: s.back ? -p.dir * 800 : p.dir * 1150 }; p.inv = Math.max(p.inv, 0.6);
+    if (s.back) bolt({ size: 2.2 }); else zone({ follow: true, r: 110, every: 0.07, left: Math.max(hits, 4), once: hits === 1 ? new Set() : null });
+  }
+  if (s.kind === 'buff') { p.buffs = p.buffs.filter(b => b.key !== s.key); p.buffs.push({ key: s.key, stat: s.stat, v: pct, t: s.time }); zone({ r: 110, left: 0 }); dirty(); }
+  if (s.kind === 'heal') { const st = stats(), v = Math.round(st.hp * pct / 100); p.hp = Math.min(st.hp, p.hp + v); say(p.x, p.y - 130, '+' + v, '#7dff9a'); zone({ r: 110, left: 0 }); }
+}
+
+function updateZones(dt) {
+  for (const z of zones) {
+    z.age += dt; z.t -= dt;
+    if (z.follow) { z.x = player.x; z.y = player.y; }
+    while (z.left > 0 && z.t <= 0) {
+      z.left--; z.t += z.every;
+      for (const m of [...mobs]) {
+        if (m.clip === 'defeat' || (z.once && z.once.has(m))) continue;
+        if (Math.abs(m.x - z.x) > z.r + 35 * m.scale || m.y - 50 * m.scale > z.y + 90 || m.y < z.y - 60 - z.h) continue;
+        if (z.once) z.once.add(m);
+        if (z.pull && !m.boss) m.pull = 0.18;
+        damageMob(m, z.pct, Math.sign(m.x - player.x) || z.dir);
+      }
+    }
+  }
+  zones = zones.filter(z => z.left > 0 || z.age < 0.45);
+}
+
+function gainXp(n) {
+  const p = player; p.xp += n;
+  while (p.xp >= needXp()) {
+    p.xp -= needXp(); p.lv++; p.pts += 2;
+    const st = stats(); p.hp = st.hp; p.sp = st.sp;
+    say(p.x, p.y - 190, 'เลเวลอัป!', '#ffe066'); toast(`เลเวล ${p.lv}! ได้แต้มสกิล 2 แต้ม`, '#ffb52e'); beep(900, 0.4, 'triangle');
+  }
+  dirty();
+}
+
+function damageMob(m, pct, dir) {
   if (m.clip === 'defeat') return;
-  dmg = Math.round(dmg * (1 + (player.lv - 1) * 0.12));
-  m.hp -= dmg; m.kb = dir * (m.boss ? 60 : 220); shake = 0.1;
-  say(m.x, m.y - 115 * m.scale, dmg, '#ffe066');
+  const st = stats(), crit = Math.random() * 100 < st.crit;
+  const dmg = Math.max(1, Math.round(st.atk * pct / 100 * (0.9 + Math.random() * 0.2) * (crit ? 1.6 : 1)));
+  m.hp -= dmg; m.kb = m.pull ? -dir * 900 : dir * (m.boss ? 60 : 220); m.pull = 0; shake = crit ? 0.16 : 0.08;
+  say(m.x + (Math.random() - 0.5) * 30, m.y - 115 * m.scale - Math.random() * 30, dmg, crit ? '#ff9a3d' : '#ffe066');
+  texts[texts.length - 1].big = crit;
   beep(180, 0.1);
-  sparks.push({ x: m.x - dir * 12, y: m.y - 50 * m.scale, life: 0.25, r: m.boss ? 46 : 34, a: Math.random() * 6 });
+  sparks.push({ x: m.x - dir * 12, y: m.y - 50 * m.scale, life: 0.25, r: (m.boss ? 46 : 34) * (crit ? 1.4 : 1), a: Math.random() * 6 });
   m.flash = 0.12;
   if (m.hp <= 0) {
     m.clip = 'defeat'; m.t = 0;
     if (!m.boss) respawns.push({ m, t: 9 });
     score += m.boss ? 1000 : 100;
-    player.xp += m.boss ? 100 : 20;
-    if (player.xp >= needXp()) {
-      player.xp -= needXp(); player.lv++; player.hp = 100; player.mp = 100;
-      say(player.x, player.y - 150, 'เลเวลอัป!', '#7f7'); beep(900, 0.4, 'triangle');
-    }
-    if (Math.random() < 0.35) drops.push({ x: m.x, y: m.y - 30, floor: m.y, mp: Math.random() < 0.4 });
+    dropLoot(m); gainXp(m.boss ? 120 + stage * 90 : 20 + stage * 12);
   } else if (!m.boss || m.clip !== 'attack') { m.clip = 'hit'; m.t = 0; }
 }
 
 function hurt(dmg, fromX) {
   const p = player;
   if (p.inv > 0) return;
-  p.hp -= dmg; p.inv = 1; p.action = 'hit'; p.clip = 'hit'; p.t = 0;
+  dmg = Math.max(1, Math.round(dmg * 60 / (60 + stats().def)));
+  p.dash = null; p.skill = null; p.hp -= dmg; p.inv = 1; p.action = 'hit'; p.clip = 'hit'; p.t = 0;
   p.vx = p.x < fromX ? -260 : 260; p.vy = -250; p.ground = false; p.rope = null; p.ropeCool = 0.4; shake = 0.2;
   say(p.x, p.y - 130, '-' + dmg, '#f66'); beep(90, 0.25, 'sawtooth', 0.08);
-  if (p.hp <= 0) { p.hp = 0; p.action = 'fall'; p.clip = 'fall'; p.t = 0; p.inv = 99; }
+  if (p.hp <= 0) { p.hp = 0; ui.open = null; ui.stale = true; p.action = 'fall'; p.clip = 'fall'; p.t = 0; p.inv = 99; }
 }
 
 // ---------- อัปเดต ----------
@@ -210,9 +306,14 @@ function climb(p, way, move, dt) {
 }
 
 function updatePlayer(dt) {
-  const p = player, c = p.hero.clips;
+  const p = player, c = p.hero.clips, st = stats();
   p.t += dt; p.inv -= dt; p.comboT -= dt; p.drop -= dt;
-  p.mp = Math.min(100, p.mp + 5 * dt);
+  if (p.hp > 0) p.sp = Math.min(st.sp, p.sp + st.regen * dt);
+  p.potCd = Math.max(0, p.potCd - dt); p.fullT = (p.fullT || 0) - dt;
+  for (const k in p.cd) p.cd[k] = Math.max(0, p.cd[k] - dt);
+  for (const b of p.buffs) b.t -= dt;
+  if (p.buffs.some(b => b.t <= 0)) { p.buffs = p.buffs.filter(b => b.t > 0); clampVitals(); ui.stale = true; }
+  HOT_KEYS.forEach((k, i) => { if (pressed[k]) useHot(i); });
   const dead = p.hp <= 0, busy = dead || p.action === 'hit';
   const move = busy ? 0 : (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
 
@@ -230,7 +331,6 @@ function updatePlayer(dt) {
       act(['jab', 'cross', 'uppercut'][p.combo]);
     } else if (pressed.KeyK) act(p.ground ? 'kick' : 'airKick');
     else if (pressed.KeyL) act('attack');
-    else if (pressed.KeyU) act('A1');
   }
   if (!busy && pressed.Space && p.ground) {
     if (dn && p.y < FLOOR) { p.drop = 0.25; p.y += 2; }
@@ -239,7 +339,8 @@ function updatePlayer(dt) {
   }
 
   if (move && !p.action) p.dir = move;
-  if (p.action !== 'hit') p.vx = move * (p.action && p.ground ? 60 : 280);
+  if (p.action !== 'hit') p.vx = move * (p.action && p.ground ? 60 : 280 * (1 + st.spd / 100));
+  if (p.dash) { p.vx = p.dash.v; p.vy = Math.min(0, p.vy) * 0.5; if ((p.dash.t -= dt) <= 0) p.dash = null; }
   const oldY = p.y;
   p.vy += GRAVITY * dt; p.y += p.vy * dt;
   p.x = Math.max(30, Math.min(LEVEL_W - 30, p.x + p.vx * dt));
@@ -252,30 +353,28 @@ function updatePlayer(dt) {
   }
 
   if (p.action) {
-    const mv = MOVES[p.action];
+    const mv = moveOf(p);
     const fps = mv ? mv.fps : p.action === 'fall' ? 10 : 16;
     const frame = Math.floor(p.t * fps), n = c[p.action].n;
     if (mv && frame >= mv.hit - 1 && !p.swung) {
       p.swung = true;
       const gun = p.action === 'attack' && RANGED[p.hero.id];
-      if (!gun && p.action !== 'A1') slashes.push({ kind: p.action, dir: p.dir, life: 0.22, max: 0.22 });
+      if (!gun && !p.skill) slashes.push({ kind: p.action, dir: p.dir, life: 0.22, max: 0.22 });
     }
-    if (mv && frame >= mv.hit && frame <= mv.hit + 2) {
+    if (p.skill) { if (frame >= mv.hit && !p.fired) { p.fired = true; releaseSkill(p, p.skill); } }
+    else if (mv && frame >= mv.hit && frame <= mv.hit + 2) {
       if (p.action === 'attack' && RANGED[p.hero.id]) {
-        if (!p.fired) { p.fired = true; shots.push({ x: p.x + p.dir * 60, y: p.y - 60, dir: p.dir, life: 0.8, color: RANGED[p.hero.id] }); }
+        if (!p.fired) { p.fired = true; shots.push({ x: p.x + p.dir * 60, y: p.y - 60, dir: p.dir, vy: 0, life: 0.6, color: RANGED[p.hero.id], pct: 74, size: 1 }); }
       } else {
         for (const m of mobs) {
           const dx = (m.x - p.x) * p.dir, dy = Math.abs((m.y - 50 * m.scale) - (p.y - 60));
-          const both = p.action === 'A1' && Math.abs(dx) < mv.reach; // สกิลโจมตีรอบตัว
-          if (!p.hitDone.has(m) && (both || (dx > -20 && dx < mv.reach + 30 * m.scale)) && dy < (p.action === 'A1' ? 170 : 90)) {
-            p.hitDone.add(m); damageMob(m, mv.dmg, Math.sign(m.x - p.x) || p.dir);
-          }
+          if (!p.hitDone.has(m) && dx > -20 && dx < mv.reach + 30 * m.scale && dy < 90) { p.hitDone.add(m); damageMob(m, mv.pct, Math.sign(m.x - p.x) || p.dir); }
         }
       }
     }
     if (frame >= n) {
       if (p.action === 'fall') { if (p.t > 1.5) state = 'over'; }
-      else p.action = null;
+      else { p.action = null; p.skill = null; }
     }
   }
   if (!p.action) {
@@ -300,7 +399,7 @@ function updateMob(m, dt) {
   if (m.clip === 'attack') {
     if (!m.struck && m.t * clip.fps >= 4) {
       m.struck = true;
-      if (dx * m.dir > -20 && Math.abs(dx) < reach + 25 && sameLevel) hurt((m.boss ? 18 : 8) + stage * 2, m.x);
+      if (dx * m.dir > -20 && Math.abs(dx) < reach + 25 && sameLevel) hurt(m.boss ? 18 + stage * 11 : 8 + stage * 6, m.x);
     }
     if (done) { m.clip = 'idle'; m.t = 0; m.cool = m.boss ? 0.9 : 1.4; }
     return;
@@ -322,6 +421,7 @@ function updateMob(m, dt) {
 function update(dt) {
   clock += dt; shake -= dt;
   const go = pressed.Enter || pressed.Space || pressed.KeyJ;
+  if (state === 'load') return;
   if (state === 'select') {
     if (pressed.ArrowLeft) sel = (sel + 5) % 6;
     if (pressed.ArrowRight) sel = (sel + 1) % 6;
@@ -331,7 +431,17 @@ function update(dt) {
   }
   if (state !== 'play') {
     if (state === 'pause') { if (pressed.KeyP || pressed.Escape || click) state = 'play'; return; }
-    if (go || click) state = 'select';
+    if (go || click) {
+      if (state === 'over') return revive();
+      stage = 0; isDirty = true; save(); state = 'select'; // จบเกมแล้วเริ่มรอบใหม่ได้โดยเก็บตัวละครไว้
+    }
+    return;
+  }
+  // เปิดหน้าต่างอยู่ = หยุดเวลาในเกม กดเลขเพื่อใส่ปุ่มลัดได้
+  if (pressed.KeyI) openWin('bag'); if (pressed.KeyO) openWin('skill');
+  if (ui.open) {
+    if (pressed.Escape) { ui.open = null; ui.stale = true; }
+    HOT_KEYS.forEach((k, i) => { const h = pressed[k] && hotOf(ui.sel); if (h) setHot(i, h); });
     return;
   }
   if (pressed.KeyP || pressed.Escape) { state = 'pause'; return; }
@@ -339,18 +449,15 @@ function update(dt) {
   updatePlayer(dt);
   for (const m of mobs) updateMob(m, dt);
   for (const s of shots) {
-    s.x += s.dir * 900 * dt; s.life -= dt;
-    const m = mobs.find(m => m.clip !== 'defeat' && Math.abs(m.x - s.x) < 45 * m.scale && Math.abs(m.y - 50 * m.scale - s.y) < 60 * m.scale);
-    if (m) { damageMob(m, 14, s.dir); s.life = 0; }
-  }
-  for (const d of drops) {
-    d.y = Math.min(d.floor - 20, d.y + 150 * dt);
-    if (Math.abs(d.x - player.x) < 40 && Math.abs(d.y - (player.y - 40)) < 60) {
-      d.got = true;
-      if (d.mp) player.mp = Math.min(100, player.mp + 40); else player.hp = Math.min(100, player.hp + 25);
-      say(d.x, d.y - 40, d.mp ? '+MP' : '+HP', d.mp ? '#8cf' : '#7f7'); beep(760, 0.15, 'triangle');
+    s.x += s.dir * 900 * dt; s.y += s.vy * dt; s.life -= dt;
+    for (const m of [...mobs]) {
+      if (m.clip === 'defeat' || (s.seen && s.seen.has(m))) continue;
+      if (Math.abs(m.x - s.x) > 45 * m.scale + 8 * s.size || Math.abs(m.y - 50 * m.scale - s.y) > 60 * m.scale + 10 * s.size) continue;
+      damageMob(m, s.pct, s.dir);
+      if (s.pierce) s.seen.add(m); else { s.life = 0; break; }
     }
   }
+  updateZones(dt); updateDrops(dt);
   for (const t of texts) { t.y -= 45 * dt; t.life -= dt; }
   for (const d of dust) { d.x += d.vx * dt; d.y -= 18 * dt; d.r += 10 * dt; d.life -= dt; }
   for (const s of slashes) s.life -= dt;
@@ -360,10 +467,11 @@ function update(dt) {
   mobs = mobs.filter(m => !m.gone);
   for (const r of respawns) if ((r.t -= dt) <= 0 && boss) mobs.push(newMob(r.m.def, r.m.home, false, r.m.area));
   respawns = respawns.filter(r => r.t > 0); shots = shots.filter(s => s.life > 0);
-  drops = drops.filter(d => !d.got); texts = texts.filter(t => t.life > 0);
+  texts = texts.filter(t => t.life > 0);
   if (boss && !bossAlive()) { say(player.x, player.y - 190, 'ประตูเปิดแล้ว! ไปขวาสุดแล้วกด ↑', '#ffe066'); beep(600, 0.6, 'triangle'); }
   if (!bossAlive() && player.hp > 0 && Math.abs(player.x - (LEVEL_W - 110)) < 60 && player.y === FLOOR && (pressed.ArrowUp || pressed.KeyW)) {
     score += 500;
+    dirty();
     if (++stage >= STAGES.length) { stage = STAGES.length - 1; state = 'win'; }
     else loadStage();
   }
@@ -438,7 +546,8 @@ function slash(s, p) {
   ctx.save(); ctx.translate(p.x + s.dir * (big ? 22 : 30), p.y - (up ? 72 : 48)); ctx.scale(s.dir, 1);
   ctx.rotate((up ? -1.3 : -0.5) + k * 0.9); ctx.globalAlpha = 1 - k * k;
   const g = ctx.createRadialGradient(0, 0, R * 0.45, 0, 0, R);
-  g.addColorStop(0, '#fff0'); g.addColorStop(0.65, p.hero.color + 'aa'); g.addColorStop(0.9, '#fffffff0'); g.addColorStop(1, p.hero.color);
+  g.addColorStop(0, '#fff0'); const tint = p.eq.weapon && p.eq.weapon.rar ? RARITY[p.eq.weapon.rar].color : p.hero.color; // อาวุธหายากเปลี่ยนสีรอยฟัน
+  g.addColorStop(0.65, tint + 'aa'); g.addColorStop(0.9, '#fffffff0'); g.addColorStop(1, tint);
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, -1.05, 1.05); ctx.arc(-R * 0.32, 0, R * 0.92, 0.92, -0.92, true); ctx.fill();
   ctx.restore();
 }
@@ -478,13 +587,52 @@ function bar(x, y, w, v, max, c1, c2, h = 12) {
   }
 }
 
-function heart(x, y, color, mp) {
-  const s = 1 + Math.sin(clock * 5 + x) * 0.07;
-  ctx.save(); ctx.translate(x, y + Math.sin(clock * 3 + x) * 3); ctx.scale(s * 1.4, s * 1.4); ctx.beginPath();
-  if (mp) { ctx.moveTo(0, -17); ctx.bezierCurveTo(4, -8, 13, 0, 11, 7); ctx.bezierCurveTo(9, 17, -9, 17, -11, 7); ctx.bezierCurveTo(-13, 0, -4, -8, 0, -17); }
-  else { ctx.moveTo(0, 13); ctx.bezierCurveTo(-26, -3, -14, -21, 0, -9); ctx.bezierCurveTo(14, -21, 26, -3, 0, 13); }
-  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 2.6; ctx.strokeStyle = '#3b2040'; ctx.lineJoin = 'round'; ctx.stroke();
-  blob(-5, -4, 3, 4, '#ffffffc0'); ctx.restore();
+// ของดรอป ลอยขึ้นลงเบา ๆ ของสวมใส่มีแสงตามความหายาก
+function drawDrop(d) {
+  const rest = d.y >= d.floor && !d.vy, y = d.y - 30 + (rest ? Math.sin(clock * 3 + d.x) * 5 : 0), i = img(itemIcon(d.item));
+  if (d.age > 84 && Math.floor(clock * 8) % 2) return;
+  blob(d.x, d.floor + 1, 20, 5, '#3b204044');
+  if (d.item.slot && d.item.rar) {
+    const g = ctx.createRadialGradient(d.x, y, 4, d.x, y, 48), c = RARITY[d.item.rar].color;
+    g.addColorStop(0, '#fff'); g.addColorStop(0.35, c + 'aa'); g.addColorStop(1, c + '00'); ctx.fillStyle = g; ctx.fillRect(d.x - 48, y - 48, 96, 96);
+  }
+  if (ready(i)) ctx.drawImage(i, d.x - 29, y - 29, 58, 58);
+}
+
+// เอฟเฟกต์สกิลตามชนิด
+function drawZone(z) {
+  const k = Math.min(1, z.age / 0.45), live = z.left > 0, a = live ? 1 : Math.max(0, 1 - k);
+  ctx.save(); ctx.translate(z.x, z.y - 55); ctx.lineCap = 'round';
+  if (z.kind === 'slash') {
+    for (let i = 0; i < 3; i++) {
+      const q = (z.age * 5 + i * 0.33) % 1;
+      ctx.save(); ctx.scale(z.dir, 1); ctx.translate(-z.r * 0.5, (i - 1) * 26); ctx.rotate((i - 1) * 0.35); ctx.globalAlpha = a * (1 - q) * 0.95;
+      const w = z.r * 1.6 * (0.5 + q * 0.6);
+      for (const [h, c] of [[30, z.color], [13, '#fff']]) { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(-20, 8); ctx.quadraticCurveTo(w * 0.55, -h, w, -6); ctx.quadraticCurveTo(w * 0.55, h * 0.5, -20, 8); ctx.fill(); }
+      ctx.restore();
+    }
+  } else if (z.kind === 'rain') {
+    ctx.globalAlpha = a * 0.35; blob(0, 56, z.r, 20, z.color);
+    for (let i = 0; i < Math.round(z.r / 20); i++) {
+      const q = (z.age * 2.6 + i * 0.37) % 1, x = ((i * 0.618) % 1 - 0.5) * 2 * z.r, y = -560 + q * 610;
+      ctx.globalAlpha = a; ctx.strokeStyle = z.color; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(x - z.dir * 34, y - 90); ctx.lineTo(x, y); ctx.stroke();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5; ctx.stroke(); blob(x, y, 12, 12, '#fff6c9');
+    }
+  } else if (z.kind === 'dash') {
+    ctx.globalAlpha = a * 0.7;
+    for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? '#fff' : z.color; ctx.beginPath(); ctx.ellipse(-z.dir * (60 + i * 18), -36 + i * 24, 110 - i * 12, 5, 0, 0, 7); ctx.fill(); }
+  } else {
+    // nova / buff / heal: วงแหวนแผ่ออก พร้อมละอองขึ้น
+    const up = z.kind === 'buff' || z.kind === 'heal', c = z.kind === 'heal' ? '#7dff9a' : z.color;
+    for (let i = 0; i < 2; i++) {
+      const q = live ? (z.age * 3 + i * 0.5) % 1 : Math.min(1, k + i * 0.2);
+      ctx.globalAlpha = Math.max(0, 1 - q); ctx.strokeStyle = i ? '#fff' : c; ctx.lineWidth = 18 * (1 - q) + 2;
+      ctx.beginPath(); ctx.ellipse(0, up ? 50 : 0, z.r * q, z.r * q * (up ? 0.25 : 0.5), 0, 0, 7); ctx.stroke();
+    }
+    ctx.globalAlpha = a;
+    for (let i = 0; i < 10; i++) { const q = i * 0.628 + z.age * 4, d = up ? 50 : z.r * (0.3 + k * 0.6); blob(Math.cos(q) * d, (up ? 50 - ((z.age * 260 + i * 29) % 170) : Math.sin(q) * d * 0.5), 6, 6, i % 2 ? '#fff' : c); }
+  }
+  ctx.restore();
 }
 
 function drawWorld() {
@@ -531,36 +679,30 @@ function drawWorld() {
   let gy = FLOOR;
   for (const f of platforms) if (p.x > f.x - 10 && p.x < f.x + f.w + 10 && f.y >= p.y - 1) gy = Math.min(gy, f.y);
   const far = Math.max(0.45, 1 - (gy - p.y) / 260); if (!p.rope) blob(p.x, gy + 1, 30 * far, 6 * far, '#3b204055');
-  if (p.action === 'A1') {
-    const k = p.t * 1.7;
-    for (const r of [1, 0.72]) {
-      ctx.globalAlpha = Math.max(0, 1 - k) * r; ctx.strokeStyle = r === 1 ? p.hero.color : '#fff'; ctx.lineWidth = 16 * r * Math.max(0.1, 1 - k);
-      ctx.beginPath(); ctx.ellipse(p.x, p.y - 50, p.t * 440 * r, p.t * 210 * r, 0, 0, Math.PI * 2); ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-  }
+  for (const z of zones) if (z.kind !== 'slash') drawZone(z);
+  for (const d of drops) drawDrop(d);
   const pc = p.hero.clips[p.clip];
-  const fps = MOVES[p.clip]?.fps ?? (p.clip === 'hit' ? 16 : p.clip === 'fall' ? 10 : pc.fps);
+  const fps = (p.action && moveOf(p))?.fps ?? (p.clip === 'hit' ? 16 : p.clip === 'fall' ? 10 : pc.fps);
   let frame = Math.floor(p.t * fps);
   frame = ['idle', 'run', 'climb'].includes(p.clip) ? frame % pc.n : Math.min(frame, pc.n - 1);
   // ยืดหดเล็กน้อยตามความเร็วแนวดิ่ง ให้ดูนุ่ม
   const st = p.ground || p.rope ? 0 : Math.max(-0.05, Math.min(0.06, -p.vy / 12000));
-  ctx.globalAlpha = p.hp > 0 && p.inv > 0 && p.action !== 'A1' && Math.floor(clock * 14) % 2 ? 0.45 : 1;
+  ctx.globalAlpha = p.hp > 0 && p.inv > 0 && !p.skill && Math.floor(clock * 14) % 2 ? 0.45 : 1;
   sprite(heroImg(p.hero, p.clip), frame, p.x, p.y + 2, p.dir, HERO_SCALE * (1 - st), HERO_SCALE * (1 + st));
   ctx.globalAlpha = 1;
   // ป้ายชื่อใต้เท้า
   ctx.font = '500 24px Mitr, sans-serif'; ctx.textAlign = 'center';
   const nw = ctx.measureText(p.hero.name).width + 24;
   round(p.x - nw / 2, p.y + 14, nw, 32, 16, '#3b2040b0'); ctx.fillStyle = '#fff'; ctx.fillText(p.hero.name, p.x, p.y + 38);
+  for (const z of zones) if (z.kind === 'slash') drawZone(z);
   for (const s of slashes) slash(s, p);
   for (const s of shots) {
-    const g = ctx.createLinearGradient(s.x - s.dir * 60, 0, s.x, 0); g.addColorStop(0, s.color + '00'); g.addColorStop(1, s.color);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(s.x - s.dir * 60, s.y); ctx.quadraticCurveTo(s.x, s.y - 14, s.x + s.dir * 6, s.y); ctx.quadraticCurveTo(s.x, s.y + 14, s.x - s.dir * 60, s.y); ctx.fill();
-    blob(s.x, s.y, 11, 9, s.color); blob(s.x + s.dir * 2, s.y - 1, 6, 5, '#fff');
+    const L = 60 * s.size, g = ctx.createLinearGradient(s.x - s.dir * L, 0, s.x, 0); g.addColorStop(0, s.color + '00'); g.addColorStop(1, s.color);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(s.x - s.dir * L, s.y); ctx.quadraticCurveTo(s.x, s.y - 14 * s.size, s.x + s.dir * 6 * s.size, s.y); ctx.quadraticCurveTo(s.x, s.y + 14 * s.size, s.x - s.dir * L, s.y); ctx.fill();
+    blob(s.x, s.y, 11 * s.size, 9 * s.size, s.color); blob(s.x + s.dir * 2, s.y - 1, 6 * s.size, 5 * s.size, '#fff');
   }
   for (const s of sparks) spark(s);
-  for (const d of drops) heart(d.x, d.y, d.mp ? '#55b8ff' : '#ff6b81', d.mp);
-  for (const t of texts) { ctx.globalAlpha = Math.min(1, t.life * 3); text(t.msg, t.x, t.y, typeof t.msg === 'number' ? 46 : 34, t.color); }
+  for (const t of texts) { ctx.globalAlpha = Math.min(1, t.life * 3); text(t.msg, t.x, t.y, typeof t.msg === 'number' ? (t.big ? 62 : 46) : 34, t.color); }
   ctx.globalAlpha = 1;
   ctx.restore();
   petals();
@@ -568,7 +710,7 @@ function drawWorld() {
 }
 
 function drawHud() {
-  const p = player, pill = 'rgba(255,250,240,.9)', dark = '#3b2040';
+  const p = player, pill = 'rgba(255,250,240,.9)', dark = '#3b2040', st = stats();
   ctx.save(); ctx.scale(0.8, 0.8);
   round(12, 12, 292, 84, 26, pill, dark);
   // รูปหน้าตัวละครในวงกลม
@@ -577,14 +719,20 @@ function drawHud() {
   ctx.beginPath(); ctx.arc(54, 54, 33, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = dark; ctx.stroke();
   round(28, 78, 52, 20, 10, '#ffcf5a', dark, 2.5); text('Lv.' + p.lv, 54, 93, 13, '#fff');
   ctx.font = '500 16px Mitr, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = dark; ctx.fillText(p.hero.name + ' · ' + p.hero.job, 98, 33);
-  bar(100, 42, 188, p.hp, 100, '#ff9aa4', '#ee4560'); bar(100, 61, 188, p.mp, 100, '#9adcff', '#3f93ee'); bar(100, 80, 188, p.xp, needXp(), '#fff0a0', '#ffb52e', 6);
+  bar(100, 42, 188, p.hp, st.hp, '#ff9aa4', '#ee4560', 14); bar(100, 62, 188, p.sp, st.sp, '#9adcff', '#3f93ee', 14); bar(100, 82, 188, p.xp, needXp(), '#fff0a0', '#ffb52e', 5);
+  text(`HP ${Math.ceil(p.hp)}/${st.hp}`, 194, 53.5, 11.5); text(`SP ${Math.floor(p.sp)}/${st.sp}`, 194, 73.5, 11.5);
+  // บัฟที่ทำงานอยู่
+  p.buffs.forEach((b, i) => {
+    const im = img(`assets/skills/${p.hero.id}-${b.key}.webp`);
+    if (ready(im)) ctx.drawImage(im, 314 + i * 42, 14, 36, 36); text(Math.ceil(b.t) + '', 332 + i * 42, 62, 13);
+  });
   ctx.restore();
   minimap(pill, dark);
   const boss = mobs.find(m => m.boss);
   if (boss && p.x > ARENA - 200) { text(boss.def.name, W / 2, 28, 17, '#ffe9a8'); bar(W / 2 - 180, 37, 360, boss.hp, boss.max, '#ff9aa4', '#d8324f', 12); }
   if (stage === 0 && p.x < 900) {
     text('←→ วิ่ง   Space กระโดด   ↑↓ ปีนเชือก   ↓+Space ลงจากชาน', W / 2, 100, 15);
-    text('J หมัด   K เตะ   L อาวุธ   U สกิล   P พัก', W / 2, 122, 15);
+    text('J หมัด   K เตะ   L อาวุธ   1-4 Q E R U ปุ่มลัด   I กระเป๋า   O สกิล', W / 2, 122, 15);
   }
 }
 
@@ -614,11 +762,12 @@ function drawSelect() {
     round(x - 68, y, 136, 252, 24, on ? vgrad(y, y + 252, '#fffdf4', h.color) : '#fffaf0b8', on ? '#3b2040' : '#3b204088', on ? 4 : 3);
     blob(x, 312, 38, 8, '#3b204033');
     sprite(heroImg(h, clip), Math.floor(clock * h.clips[clip].fps) % 8, x + 3, 312, 1, on ? 1.04 : 0.9);
-    text(h.name, x, 349, 19, on ? '#fff' : h.color); text(h.job, x, 374, 14);
+    const sv = readSaveCached(h.id);
+    text(h.name, x, 346, 19, on ? '#fff' : h.color); text(sv ? `Lv.${sv.lv} · ด่าน ${Math.min(6, sv.stage + 1)}` : h.job, x, 372, 14, sv ? '#ffe38a' : '#fff');
   });
   const b = 1 + Math.sin(clock * 4) * 0.03;
-  ctx.save(); ctx.translate(W / 2, 443); ctx.scale(b, b); round(-110, -30, 220, 56, 28, vgrad(-30, 26, '#ffe38a', '#ff9f43'), '#3b2040', 4); text('เริ่มเกม', 0, 8, 28); ctx.restore();
-  text('J หมัด • K เตะ • L อาวุธ • U สกิล • Space กระโดด • ↑↓ ปีนเชือก • ↑ เข้าประตู', W / 2, 508, 15);
+  ctx.save(); ctx.translate(W / 2, 443); ctx.scale(b, b); round(-110, -30, 220, 56, 28, vgrad(-30, 26, '#ffe38a', '#ff9f43'), '#3b2040', 4); text(readSaveCached(DATA.heroes[sel].id) ? 'เล่นต่อ' : 'เริ่มเกม', 0, 8, 28); ctx.restore();
+  text('J หมัด • K เตะ • L อาวุธ • Space กระโดด • ↑↓ ปีนเชือก • I กระเป๋า • O สกิล', W / 2, 508, 15);
 }
 
 function overlay(title, sub) {
@@ -628,21 +777,40 @@ function overlay(title, sub) {
   ctx.font = '500 19px Mitr, sans-serif'; ctx.fillStyle = '#3b2040'; ctx.fillText(sub, W / 2, H / 2 + 42);
 }
 
+function drawLoad() {
+  const k = load.done / load.total;
+  ctx.fillStyle = vgrad(0, H, '#8fc7f5', '#c9a8f0'); ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 9; i++) { const x = (i * 173 + clock * (10 + i * 3)) % (W + 240) - 120, y = 60 + i * 53 % 420, r = 30 + i * 7 % 26; for (const [a, b, q] of [[-1, .2, .7], [0, 0, 1], [1, .25, .75]]) blob(x + a * r, y + b * r, r * q, r * q * .8, '#ffffff55'); }
+  text('หกวิถีผนึกฟ้า', W / 2, 220, 56, '#ffdf7a');
+  bar(W / 2 - 210, 290, 420, k, 1, '#fff0a0', '#ffa94a', 22);
+  text(`${Math.round(k * 100)}%`, W / 2, 307, 17);
+  text(`กำลังโหลดภาพทั้งหมด ${load.done}/${load.total} ไฟล์`, W / 2, 352, 17);
+}
+
 function draw() {
   fit();
+  if (state === 'load') return drawLoad();
   if (state === 'select') return drawSelect();
   drawWorld();
   if (state === 'pause') overlay('พักเกม', 'กด P หรือแตะจอเพื่อเล่นต่อ');
-  if (state === 'over') overlay('พ่ายแพ้', `คะแนน ${score} • กด Enter เพื่อเริ่มใหม่`);
+  if (state === 'over') overlay('พ่ายแพ้', `คะแนน ${score} • กด Enter เพื่อเกิดใหม่ต้นด่าน`);
   if (state === 'win') overlay('ผนึกฟ้าสำเร็จ!', `คะแนน ${score} • กด Enter เพื่อเล่นอีกครั้ง`);
 }
 
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.033, (now - last) / 1000); last = now;
-  update(dt); draw();
+  update(dt); draw(); syncUi();
   for (const k in pressed) delete pressed[k];
   click = null;
   requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+
+// เรียกจากท้าย ui.js เมื่อทุกสคริปต์พร้อม
+async function boot() {
+  document.fonts.load('500 20px Mitr', 'กA');
+  requestAnimationFrame(loop);
+  await loadAll();
+  if (load.bad) toast(`โหลดภาพไม่สำเร็จ ${load.bad} ไฟล์ ลองรีเฟรชหน้า`);
+  state = 'select';
+}

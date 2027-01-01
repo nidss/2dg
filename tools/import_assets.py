@@ -7,7 +7,11 @@ from PIL import Image
 
 src, root = Path(sys.argv[1]), Path(__file__).resolve().parent.parent
 m = json.loads((src / 'manifest.json').read_text('utf-8-sig'))
-HERO = 'idle run jump fall jab cross uppercut kick airKick attack hit prone climb A1'.split()
+HERO = 'idle run jump fall jab cross uppercut kick airKick attack hit prone climb cast A1 A2 A3 A4 A5 A6'.split()
+
+# ท่า cast ใช้เฉพาะนักบวช
+def hero_keys(h):
+    return [k for k in HERO if k != 'cast' or h == 'lotus']
 
 def clips(items, keys):
     out = {}
@@ -20,7 +24,7 @@ def clips(items, keys):
 data = {'heroes': [], 'monsters': []}
 for h in m['heroes']:
     data['heroes'].append({'id': h['id'], 'name': h['name'], 'job': h['job'], 'color': h['color'],
-                           'clips': clips(h['clips'], HERO)})
+                           'clips': clips(h['clips'], hero_keys(h['id']))})
 for b in m['monsters']:
     data['monsters'].append({'code': b['code'], 'name': b['name'], 'map': b['map'], 'region': b['region'],
                              'boss': b['town'], 'color': b['colors'][0],

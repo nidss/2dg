@@ -4,29 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>หกวิถีผนึกฟ้า</title>
-<style>
-  @font-face{font-family:Mitr;font-weight:500;src:url(assets/font/mitr-thai.woff2);unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-  @font-face{font-family:Mitr;font-weight:500;src:url(assets/font/mitr-latin.woff2);unicode-range:U+0000-00FF,U+2000-206F}
-  html,body{margin:0;height:100%;background:#0d1020;color:#fff;font-family:Mitr,system-ui,"Noto Sans Thai",sans-serif;overflow:hidden}
-  #wrap{position:relative;width:min(100vw,177.78vh);aspect-ratio:16/9;margin:auto;top:50%;transform:translateY(-50%)}
-  canvas{width:100%;height:100%;display:block}
-  #touch{position:absolute;inset:auto 0 0 0;display:none;justify-content:space-between;padding:8px;pointer-events:none}
-  #touch div{display:flex;gap:6px;pointer-events:auto}
-  #touch button{width:min(10vw,50px);height:min(10vw,50px);border-radius:50%;border:3px solid #fffc;background:linear-gradient(#8f7be0cc,#5a3f9fcc);box-shadow:0 3px 0 #3b2040aa;color:#fff;font:500 17px Mitr,sans-serif;touch-action:none;user-select:none}
-  #pause{position:absolute;display:none;right:1.5%;top:19%;width:38px;height:38px;border-radius:50%;border:3px solid #fffc;background:#5a3f9fcc;color:#fff;font:500 13px Mitr,sans-serif;touch-action:none}
-  @media (pointer:coarse){#touch{display:flex}#pause{display:block}}
-</style>
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
-<div id="wrap">
+<div id="wrap" data-state="load">
   <canvas id="c" width="960" height="540"></canvas>
   <button id="pause" data-k="KeyP" aria-label="พักเกม">II</button>
   <div id="touch">
     <div><button data-k="ArrowLeft">◀</button><button data-k="ArrowRight">▶</button><button data-k="ArrowUp">▲</button><button data-k="ArrowDown">▼</button></div>
-    <div><button data-k="KeyU">U</button><button data-k="KeyL">L</button><button data-k="KeyK">K</button><button data-k="KeyJ">J</button><button data-k="Space">⤒</button></div>
+    <div><button data-k="KeyL">L</button><button data-k="KeyK">K</button><button data-k="KeyJ">J</button><button data-k="Space">⤒</button></div>
+  </div>
+  <div id="ui">
+    <div id="toasts" aria-live="polite"></div>
+    <div id="win" hidden></div>
+    <div id="hotbar"></div>
+    <div id="menu"><button id="mBag" tabindex="-1">กระเป๋า <i>I</i></button><button id="mSkill" tabindex="-1">สกิล <i>O</i></button></div>
+    <button id="quit" class="btn" tabindex="-1">กลับหน้าเลือกตัวละคร</button>
+    <button id="wipe" class="btn red" tabindex="-1" hidden>เริ่มตัวนี้ใหม่</button>
   </div>
 </div>
-<script src="data.js"></script>
-<script src="game.js"></script>
+<script src="data.js?v=5"></script>
+<script src="skills.js?v=5"></script>
+<script src="items.js?v=5"></script>
+<script src="game.js?v=5"></script>
+<script src="ui.js?v=5"></script>
 </body>
 </html>
