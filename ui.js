@@ -63,10 +63,24 @@ function endDrag(e) {
 addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag);
 const justDropped = () => performance.now() - (ui.dropped || -999) < 80;
 
+// แตะด้วยนิ้วที่สองขณะอีกนิ้วดันจอยอยู่ เบราว์เซอร์ไม่ส่ง click จึงต้องฟัง touchend เอง
+// fn คืน false = ไม่ได้ใช้การแตะนี้ ปล่อยให้ click ทำงานตามปกติ
+function onTap(b, fn) {
+  b.addEventListener('touchend', e => {
+    const t = e.changedTouches[0];
+    if (b.contains(document.elementFromPoint(t.clientX, t.clientY)) && fn() !== false) e.preventDefault();
+  });
+}
+
 // ---------- แถบปุ่มลัด ----------
 const hotEls = KEY_LABEL.map((k, i) => {
   const b = el('button', 'cell hot'); b.dataset.hot = i; b.tabIndex = -1; b.setAttribute('aria-label', 'ปุ่มลัด ' + k);
-  b.addEventListener('pointerdown', () => { if (!ui.open && state === 'play') useHot(i); });
+  b.addEventListener('pointerdown', () => {
+    if (ui.open || state !== 'play') return;
+    if (player.hot[i]) pressed[HOT_KEYS[i]] = true; // ผ่านทางเดียวกับคีย์บอร์ด กดระหว่างติดท่าจึงจำไว้ให้
+  });
+  // ช่องว่างบนจอสัมผัส แตะแล้วเปิดหน้าตั้งปุ่มของช่องนั้น
+  onTap(b, () => { if (ui.open || state !== 'play' || player.hot[i]) return false; openWin('hot'); ui.slot = i; });
   b.addEventListener('click', () => {
     if (!ui.open || justDropped()) return;
     slotTap(i);
@@ -86,7 +100,7 @@ function drawHotbar() {
     const b = hotEls[i], s = h && h.skill && SKILLS[player.hero.id].find(s => s.key === h.skill);
     b.innerHTML = (h ? pic(s ? skillIcon(s) : `assets/items/${h.item}.webp`) : '') + `<i>${KEY_LABEL[i]}</i>` + (h && h.item ? `<b>${countItem(h.item)}</b>` : '') + '<u></u>';
     b.poor = undefined; b.classList.toggle('on', ui.open === 'hot' && ui.slot === i);
-    b.classList.toggle('dim', !!h && !!h.item && !countItem(h.item));
+    b.classList.toggle('none', !h); b.classList.toggle('dim', !!h && !!h.item && !countItem(h.item));
   });
 }
 // เงาคูลดาวน์ แก้ DOM เฉพาะตอนค่าเปลี่ยน ไม่ให้เบราว์เซอร์จัดหน้าใหม่ทุกเฟรม
@@ -231,7 +245,7 @@ function drawWin() {
   const l = w.querySelector('.sklist'); if (l) l.scrollTop = at;
 }
 
-$('mBag').onclick = () => openWin('bag'); $('mSkill').onclick = () => openWin('skill'); $('mHot').onclick = () => openWin('hot');
+for (const [id, tab] of [['mBag', 'bag'], ['mSkill', 'skill'], ['mHot', 'hot']]) { $(id).onclick = () => openWin(tab); onTap($(id), () => openWin(tab)); }
 // ---------- เสียง ----------
 for (const k of ['mus', 'sfx']) {
   const r = $('v_' + k); r.value = snd.set[k] * 100;
@@ -254,7 +268,7 @@ function syncUi() {
   const veil = hold && !hold.out ? '1' : ''; if (ds.veil !== veil) ds.veil = veil;
   if (state === 'select') { $('wipe').hidden = !readSaveCached(DATA.heroes[sel].id); return; }
   if (!player || state === 'load') return;
-  if (ui.stale && !(drag && drag.ghost)) { ui.stale = false; drawHotbar(); drawWin(); $('mSkill').classList.toggle('new', player.pts > 0); $('mSkill').dataset.n = player.pts; }
+  if (ui.stale && !(drag && drag.ghost)) { ui.stale = false; drawHotbar(); drawWin(); syncPad(); $('mSkill').classList.toggle('new', player.pts > 0); $('mSkill').dataset.n = player.pts; }
   tickHotbar();
 }
 // อ่านเซฟหน้าเลือกตัวละครไม่ต้องทุกเฟรม
@@ -263,5 +277,3 @@ function readSaveCached(id) {
   if (clock - saveCache.t > 0.4 || clock < saveCache.t) { saveCache.t = clock; for (const h of DATA.heroes) saveCache.v[h.id] = readSave(h.id); }
   return saveCache.v[id];
 }
-
-boot();

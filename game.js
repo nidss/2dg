@@ -5,7 +5,7 @@ const W = 960, H = 540, FLOOR = 470, CELL = 192, HERO_SCALE = 0.92, PX = 96, PY 
 // กล้องมองกว้าง 2 เท่าของจอ ตัวละครจึงสูงราว 12% ของความสูงจอ
 const ZOOM = 0.5, VW = W / ZOOM, VH = H / ZOOM, SKY = FLOOR - 1400, ARENA = LEVEL_W - 1700;
 // ระยะพื้นดินใต้เท้าที่เห็นบนจอ จอสัมผัสเผื่อที่ให้ปุ่มไม่บังตัวละคร
-const BOTTOM = matchMedia('(pointer:coarse)').matches ? 220 : 172;
+const TOUCH = matchMedia('(pointer:coarse)').matches, BOTTOM = TOUCH ? 220 : 172;
 const STAGES = ['jian', 'fan', 'rifle', 'tiger', 'shade', 'lotus'];
 const STAGE_NAMES = ['ยอดกระบี่เมฆา', 'เวหาดารา', 'อรุณสมุทร', 'โอเอซิสเขี้ยวทอง', 'จันทร์เร้นพิภพ', 'อารามบัวพันไพร'];
 // อาชีพที่ใช้ปุ่ม L ยิงกระสุน (ที่เหลือฟันระยะประชิด)
@@ -548,7 +548,7 @@ function update(dt) {
   for (const r of respawns) if ((r.t -= dt) <= 0 && boss) mobs.push(newMob(r.m.def, r.m.home, false, r.m.area));
   respawns = respawns.filter(r => r.t > 0); shots = shots.filter(s => s.life > 0);
   texts = texts.filter(t => t.life > 0);
-  if (boss && !bossAlive()) { say(player.x, player.y - 190, 'ประตูเปิดแล้ว! ไปขวาสุดแล้วกด ↑', '#ffe066'); sfx('gate', 1, 0); }
+  if (boss && !bossAlive()) { say(player.x, player.y - 190, 'ประตูเปิดแล้ว! ไปขวาสุดแล้ว' + (TOUCH ? 'ดันจอยขึ้น' : 'กด ↑'), '#ffe066'); sfx('gate', 1, 0); }
   if (!bossAlive() && player.hp > 0 && Math.abs(player.x - (LEVEL_W - 110)) < 60 && player.y === FLOOR && (pressed.ArrowUp || pressed.KeyW)) {
     score += 500;
     dirty();
@@ -833,7 +833,10 @@ function drawHud() {
   drawCombo();
   const boss = mobs.find(m => m.boss);
   if (boss && p.x > ARENA - 200) { text(boss.def.name, W / 2, 28, 17, '#ffe9a8'); bar(W / 2 - 180, 37, 360, boss.hp, boss.max, '#ff9aa4', '#d8324f', 12); }
-  if (stage === 0 && p.x < 900) {
+  if (stage === 0 && p.x < 900 && TOUCH) {
+    text('จอยซ้าย เดิน ปีนเชือก   ดันลง + โดด ลงจากชาน', W / 2, 100, 17);
+    text('ปุ่มเสย หรือ ดันลง + ต่อย/เตะ ให้มอนลอย   แตะช่อง + เพื่อใส่สกิล', W / 2, 126, 17);
+  } else if (stage === 0 && p.x < 900) {
     text('←→ วิ่ง   Space กระโดด   ↑↓ ปีนเชือก   ↓+Space ลงจากชาน', W / 2, 100, 15);
     text('J หมัด   K เตะ   L อาวุธ   ↓+J/K เสยลอย   I กระเป๋า   O สกิล   H ปุ่มลัด', W / 2, 122, 15);
   }
@@ -844,7 +847,7 @@ function drawHud() {
 function drawCombo() {
   const c = player.combo; if (c.n < 2) return;
   const col = COMBO_RANK.find(r => c.n >= r[0])[2], z = 1 + c.pop * 0.35;
-  ctx.save(); ctx.translate(W - 96, BOTTOM > 200 ? 196 : 176); // มือถือหลบปุ่มพัก ctx.globalAlpha = Math.min(1, c.t * 3);
+  ctx.save(); ctx.translate(TOUCH ? 84 : W - 96, TOUCH ? 200 : 176); // จอสัมผัสย้ายไปซ้าย หลบปุ่มโจมตี ctx.globalAlpha = Math.min(1, c.t * 3);
   ctx.save(); ctx.rotate(-0.07); ctx.scale(z, z); text(c.n + '', 0, 8, 50, col); ctx.restore();
   text('คอมโบ', 0, 34, 19); bar(-44, 44, 88, c.t, COMBO_TIME, '#fff0a0', '#ffa94a', 6);
   ctx.restore();
@@ -872,7 +875,7 @@ function drawSelect() {
   background('jian', 0, 0, 1, 0.5);
   ctx.fillStyle = vgrad(0, H, '#fff6e055', '#6a4bc0aa'); ctx.fillRect(0, 0, W, H);
   text('หกวิถีผนึกฟ้า', W / 2, 76, 54, '#ffdf7a');
-  text('เลือกตัวละคร (←→ แล้วกด Enter หรือแตะ 2 ครั้ง)', W / 2, 114, 18);
+  text(TOUCH ? 'แตะเพื่อเลือกตัวละคร' : 'เลือกตัวละคร (←→ แล้วกด Enter หรือแตะ 2 ครั้ง)', W / 2, 114, 18);
   DATA.heroes.forEach((h, i) => {
     const x = 105 + i * 150, on = i === sel, clip = on ? 'run' : 'idle', y = on ? 134 : 142;
     round(x - 68, y, 136, 252, 24, on ? vgrad(y, y + 252, '#fffdf4', h.color) : '#fffaf0b8', on ? '#3b2040' : '#3b204088', on ? 4 : 3);
@@ -883,7 +886,7 @@ function drawSelect() {
   });
   const b = 1 + Math.sin(clock * 4) * 0.03;
   ctx.save(); ctx.translate(W / 2, 443); ctx.scale(b, b); round(-110, -30, 220, 56, 28, vgrad(-30, 26, '#ffe38a', '#ff9f43'), '#3b2040', 4); text(readSaveCached(DATA.heroes[sel].id) ? 'เล่นต่อ' : 'เริ่มเกม', 0, 8, 28); ctx.restore();
-  text('J หมัด • K เตะ • L อาวุธ • Space กระโดด • ↑↓ ปีนเชือก • I กระเป๋า • O สกิล • H ปุ่มลัด', W / 2, 508, 15);
+  if (!TOUCH) text('J หมัด • K เตะ • L อาวุธ • Space กระโดด • ↑↓ ปีนเชือก • I กระเป๋า • O สกิล • H ปุ่มลัด', W / 2, 508, 15);
 }
 
 function overlay(title, sub) {
@@ -925,7 +928,7 @@ function draw() {
   if (state === 'select') return drawSelect();
   drawWorld();
   if (hold) drawHold();
-  if (state === 'pause') overlay('พักเกม', 'กด P หรือแตะจอเพื่อเล่นต่อ');
+  if (state === 'pause') overlay('พักเกม', TOUCH ? 'แตะจอเพื่อเล่นต่อ' : 'กด P หรือแตะจอเพื่อเล่นต่อ');
   if (state === 'over') overlay('พ่ายแพ้', `คะแนน ${score} • กด Enter เพื่อเกิดใหม่ต้นด่าน`);
   if (state === 'win') overlay('ผนึกฟ้าสำเร็จ!', `คะแนน ${score} • กด Enter เพื่อเล่นอีกครั้ง`);
 }
@@ -975,7 +978,7 @@ async function openStore(list) {
   } catch { return false; } // โหมดส่วนตัวหรือพื้นที่เต็ม โหลดจากเน็ตตามเดิม
 }
 
-// เรียกจากท้าย ui.js เมื่อทุกสคริปต์พร้อม
+// เรียกจากท้าย touch.js เมื่อทุกสคริปต์พร้อม
 async function boot() {
   document.fonts.load('500 20px Mitr', 'กA');
   requestAnimationFrame(loop);

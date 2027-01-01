@@ -2,18 +2,15 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>หกวิถีผนึกฟ้า</title>
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <div id="wrap" data-state="load">
   <canvas id="c" width="960" height="540"></canvas>
   <button id="pause" data-k="KeyP" aria-label="พักเกม">II</button>
-  <div id="touch">
-    <div><button data-k="ArrowLeft">◀</button><button data-k="ArrowRight">▶</button><button data-k="ArrowUp">▲</button><button data-k="ArrowDown">▼</button></div>
-    <div><button data-k="KeyL">L</button><button data-k="KeyK">K</button><button data-k="KeyJ">J</button><button data-k="Space">⤒</button></div>
-  </div>
+  <button id="full" aria-label="เต็มจอ" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
   <div id="ui">
     <div id="toasts" aria-live="polite"></div>
     <div id="win" hidden></div>
@@ -24,12 +21,27 @@
     <button id="wipe" class="btn red" tabindex="-1" hidden>เริ่มตัวนี้ใหม่</button>
   </div>
 </div>
+<div id="pad" hidden>
+  <div id="zone"></div>
+  <div id="stick"><b></b><b></b><b></b><b></b><div id="knob"></div></div>
+  <div id="pots"></div>
+  <div id="arts"></div>
+  <div id="acts">
+    <button data-k="KeyJ" class="main" aria-label="ต่อย"><img id="icJ" alt=""><span>ต่อย</span></button>
+    <button data-k="Space" class="jump" aria-label="กระโดด"><svg viewBox="0 0 24 24"><path d="M5 12l7-7 7 7M5 19l7-7 7 7"/></svg><span>โดด</span></button>
+    <button data-k="KeyL" class="weapon" aria-label="อาวุธ"><img id="icL" alt=""><span>อาวุธ</span></button>
+    <button data-k="KeyK" class="kick" aria-label="เตะ"><img id="icK" alt=""><span>เตะ</span></button>
+    <button id="launch" class="launch" aria-label="เสยลอย"><img id="icU" alt=""><svg viewBox="0 0 24 24"><path d="M6 11l6-6 6 6M12 5v14"/></svg><span>เสย</span></button>
+  </div>
+</div>
+<p id="turn">หมุนจอเป็นแนวนอนจะเห็นชัดกว่า</p>
 <script src="assets.js?v=880cb4ae"></script>
-<script src="data.js?v=9"></script>
-<script src="skills.js?v=9"></script>
-<script src="items.js?v=9"></script>
-<script src="sound.js?v=9"></script>
-<script src="game.js?v=9"></script>
-<script src="ui.js?v=9"></script>
+<script src="data.js?v=10"></script>
+<script src="skills.js?v=10"></script>
+<script src="items.js?v=10"></script>
+<script src="sound.js?v=10"></script>
+<script src="game.js?v=10"></script>
+<script src="ui.js?v=10"></script>
+<script src="touch.js?v=10"></script>
 </body>
 </html>

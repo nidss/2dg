@@ -2,11 +2,8 @@
 @font-face{font-family:Mitr;font-weight:500;src:url(assets/font/mitr-latin.woff2);unicode-range:U+0000-00FF,U+2000-206F}
 html,body{margin:0;height:100%;background:#0d1020;color:#fff;font-family:Mitr,system-ui,"Noto Sans Thai",sans-serif;font-weight:500;overflow:hidden}
 [hidden]{display:none!important}
-#wrap{position:relative;width:min(100vw,177.78vh);aspect-ratio:16/9;margin:auto;top:50%;transform:translateY(-50%);container-type:inline-size;user-select:none;-webkit-user-select:none}
+#wrap{position:relative;width:min(100vw,177.78vh);width:min(100vw,177.78dvh);aspect-ratio:16/9;margin:auto;top:50%;transform:translateY(-50%);container-type:inline-size;user-select:none;-webkit-user-select:none}
 canvas{width:100%;height:100%;display:block;touch-action:none}
-#touch{position:absolute;inset:auto 0 0 0;display:none;justify-content:space-between;padding:8px;pointer-events:none}
-#touch div{display:flex;gap:5px;pointer-events:auto}
-#touch button{width:min(7.4cqw,50px);height:min(7.4cqw,50px);padding:0;border-radius:50%;border:3px solid #fffc;background:linear-gradient(#8f7be0cc,#5a3f9fcc);box-shadow:0 3px 0 #3b2040aa;color:#fff;font:500 17px Mitr,sans-serif;touch-action:none}
 #pause{position:absolute;display:none;right:1.5%;top:19%;width:38px;height:38px;padding:0;border-radius:50%;border:3px solid #fffc;background:#5a3f9fcc;color:#fff;font:500 13px Mitr,sans-serif;touch-action:none}
 /* 1em = 16 หน่วยของจอเกมกว้าง 960 */
 #ui{position:absolute;inset:0;font-size:1.667cqw;pointer-events:none;color:#3b2040}
@@ -85,18 +82,76 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 #vol input{width:6.5em;accent-color:#7a62cf;touch-action:none}
 #wrap[data-state=select] #vol{display:grid;left:.9em;bottom:.8em;font-size:.72em}
 #wrap[data-state=pause] #vol{display:flex;left:50%;top:79%;transform:translateX(-50%)}
-#wrap[data-veil="1"] :is(#hotbar,#menu,#touch,#pause){visibility:hidden}
+#wrap[data-veil="1"] :is(#hotbar,#menu,#pause,#full),#wrap[data-veil="1"]~#pad{visibility:hidden}
 #vol .btn{white-space:nowrap}
 #wrap:not([data-state=select]) #wipe{display:none}
 #wrap[data-state=pause] #quit{display:block}
+/* ---------- จอสัมผัส ---------- */
+/* --u = 1 หน่วยของแผงปุ่ม (จอสูง 360px = 1px) ระยะ --x --y วัดจากมุมขวาล่างถึงกลางปุ่ม */
+#pad{--u:min(calc(100vh/360),calc(100vw/640),1.5px);position:fixed;inset:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-size:calc(var(--u)*13);color:#3b2040}
+#pad>*,#pad button{position:absolute;pointer-events:auto;touch-action:none;box-sizing:border-box}
+#pad button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+#arts,#acts{right:0;bottom:0;width:0;height:0}
+#zone{left:0;bottom:0;width:42%;height:66%}
+#pad #stick{left:calc(var(--u)*22);bottom:calc(var(--u)*20);width:calc(var(--u)*124);height:calc(var(--u)*124);border-radius:50%;background:radial-gradient(#3b204033,#3b204077);border:calc(var(--u)*3) solid #fff9;pointer-events:none;opacity:.75}
+#pad #stick.on{opacity:1}
+#stick b{position:absolute;left:50%;top:50%;width:0;height:0;margin:calc(var(--u)*-6);border:calc(var(--u)*6) solid #0000;border-bottom-color:#fff9}
+#stick b:nth-child(1){transform:translateY(calc(var(--u)*-51))}
+#stick b:nth-child(2){transform:rotate(90deg) translateY(calc(var(--u)*-51))}
+#stick b:nth-child(3){transform:rotate(180deg) translateY(calc(var(--u)*-51))}
+#stick b:nth-child(4){transform:rotate(270deg) translateY(calc(var(--u)*-51))}
+#stick[data-dir*=u] b:nth-child(1),#stick[data-dir*=r] b:nth-child(2),#stick[data-dir*=d] b:nth-child(3),#stick[data-dir*=l] b:nth-child(4){border-bottom-color:#ffd25a}
+#knob{position:absolute;left:50%;top:50%;width:calc(var(--u)*54);height:calc(var(--u)*54);margin:calc(var(--u)*-27);border-radius:50%;background:radial-gradient(circle at 40% 32%,#c9bbff,#7a62cf 70%);border:calc(var(--u)*3) solid #fff;box-sizing:border-box;box-shadow:0 calc(var(--u)*3) 0 #3b204088}
+#acts button,#arts .cell{width:calc(var(--r)*var(--u)*2);height:calc(var(--r)*var(--u)*2);right:calc((var(--x) - var(--r))*var(--u));bottom:calc((var(--y) - var(--r))*var(--u));border-radius:50%}
+#acts button{--r:28;padding:0;border:calc(var(--u)*3) solid #fff;background:radial-gradient(circle at 40% 28%,#a998f4e6,#6a50bde6);box-shadow:0 calc(var(--u)*3) 0 #3b2040aa}
+#acts button.on{transform:translateY(calc(var(--u)*2)) scale(.93);filter:brightness(1.2);box-shadow:none}
+#acts img,#acts svg{position:absolute;left:50%;top:44%;width:60%;height:60%;transform:translate(-50%,-50%);object-fit:contain;pointer-events:none}
+#pad svg,#full svg{fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+#acts span{position:absolute;left:50%;bottom:-3%;transform:translateX(-50%);font-size:.85em;line-height:1.25;white-space:nowrap;color:#fff;text-shadow:0 0 .2em #3b2040,0 0 .2em #3b2040,0 0 .2em #3b2040,0 0 .3em #3b2040;pointer-events:none}
+#acts .main{--r:43;--x:64;--y:62;background:radial-gradient(circle at 40% 28%,#ffe38aee,#ff9f43ee)}
+#acts .main span{font-size:1.15em;bottom:3%}
+#acts .jump{--x:160;--y:46;background:radial-gradient(circle at 40% 28%,#a5e9b6ee,#3fae6bee)}
+#acts .weapon{--x:138;--y:120}
+#acts .kick{--x:72;--y:158}
+#acts .launch{--r:25;--x:44;--y:219;background:radial-gradient(circle at 40% 28%,#ffb0c0ee,#e5557aee)}
+#acts .launch svg{left:76%;top:26%;width:42%;height:42%}
+#arts .cell{--r:25;width:calc(var(--u)*50);height:calc(var(--u)*50);border:calc(var(--u)*2.5) solid #3b2040;background:#fffaf0dd}
+#arts .cell:nth-child(1){--x:224;--y:38}
+#arts .cell:nth-child(2){--x:214;--y:96}
+#arts .cell:nth-child(3){--x:185;--y:154}
+#arts .cell:nth-child(4){--x:127;--y:193}
+#arts .cell img{border-radius:50%}
+#arts .cell i{left:50%;top:0;transform:translateX(-50%)}
+#arts .cell b{right:auto;left:50%;transform:translateX(-50%);bottom:.1em}
+#pad #pots{left:calc((100% - var(--u)*96)/2);bottom:calc(var(--u)*8);transform:translateX(-50%);display:flex;gap:calc(var(--u)*5)}
+#pots .cell{position:relative;width:calc(var(--u)*40);height:calc(var(--u)*40);border-color:#3b2040;background:#fffaf0dd}
+#pad .cell.none{opacity:.6;border-style:dashed;background:#fffaf066}
+#pad .cell.none::before{content:"+";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:1.7em;color:#3b2040}
+#full,#turn{display:none}
 @media (pointer:coarse){
-  #touch{display:flex}#pause{display:block}
-  #wrap:not([data-state=play]) :is(#touch,#pause){display:none}
-  #hotbar{grid-template-columns:repeat(4,2.95em);gap:.2em;padding:.25em;bottom:.3em}
+  #wrap[data-state=play] #pause{display:block}
+  #pause,#full{width:max(36px,2.6em);height:max(36px,2.6em)}
+  #full:not([hidden]){position:absolute;display:block;right:calc(1.5% + 44px);top:19%;padding:0;border-radius:50%;border:3px solid #fffc;background:#5a3f9fcc;touch-action:none}
+  #full svg{width:55%;height:55%;display:block;margin:auto}
+  #wrap:not([data-state=play]) #full{right:1.5%;top:3%}
+  #hotbar{display:none}
+  #win:not([hidden])~#hotbar{display:grid;grid-template-columns:repeat(8,4em);gap:.4em;bottom:.5em}
+  #hotbar .cell{width:4em;height:4em}
   #menu{right:auto;bottom:auto;left:.7em;top:5.4em}
   #win:not([hidden])~#menu{display:none}
   #menu i{display:none}#menu button{font-size:1em}
-  #toasts{bottom:8em}
+  #toasts{left:auto;right:.8em;top:10.4em;bottom:auto;align-items:flex-end}
   #win{top:.5em;width:58em;height:25.4em;font-size:1em}
   #win p,.stats{font-size:.92em}.skill small{font-size:.78em}
+}
+/* แนวตั้ง: เกมอยู่บน ปุ่มอยู่ล่าง */
+@media (pointer:coarse) and (orientation:portrait){
+  #wrap{top:max(8vh,env(safe-area-inset-top));transform:none}
+  #pad{--u:min(calc(100vw/412),1.5px)}
+  #zone{height:45%}
+  #stick,#pad #stick{bottom:calc(var(--u)*50)}
+  #arts,#acts{bottom:calc(var(--u)*30)}
+  #pad #pots{left:50%;bottom:calc(var(--u)*300)}
+  #pad .cell.none{border-color:#fff8;background:#fff1}#pad .cell.none::before{color:#fffc}
+  #turn{display:block;position:fixed;left:0;right:0;top:calc(max(8vh,env(safe-area-inset-top)) + 56.25vw);margin:.5em 0;text-align:center;font-size:14px;color:#fffb}
 }
