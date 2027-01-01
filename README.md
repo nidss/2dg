@@ -18,5 +18,21 @@
 ## เนื้อหา
 ตัวละคร 6 คน, 6 ด่าน, มอนสเตอร์ 42 ชนิด (บอสด่านละ 1 ตัว) ล้มบอสแล้วเดินเข้าประตูขวาสุดเพื่อไปด่านต่อไป
 
-## นำเข้าภาพใหม่
-`python3 tools/import_assets.py <โฟลเดอร์ Sprites-V3 ที่แตก ZIP>` (ต้องมี Pillow)
+## งานภาพ
+ตัวละคร มอนสเตอร์ พื้น และของตกแต่งวาดจากโค้ดเวกเตอร์ใน `tools/art/` (ต่อยอดจาก source ของชุด Sprites-V3) แล้ว render เป็นชีตขนาด 2 เท่า
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `heroes.js` | ตัวละคร และสไตล์กลาง (เส้นขอบ เฉด แสง) |
+| `beasts.js` | มอนสเตอร์ |
+| `scenery.js` | พื้น ชาน และของตกแต่ง |
+
+สร้างภาพใหม่ทั้งหมด (ต้องมี Playwright และ Pillow):
+
+```bash
+node tools/art/render.js build && python3 tools/art/to_webp.py build
+```
+
+สร้าง `data.js` และภาพฉากหลังใหม่: `python3 tools/import_assets.py <โฟลเดอร์ Sprites-V3 ที่แตก ZIP>`
+
+ฟอนต์ Mitr ใช้สัญญาอนุญาต SIL OFL 1.1 (`assets/font/OFL.txt`)

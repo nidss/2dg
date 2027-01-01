@@ -1,0 +1,31 @@
+// วาดสไปรต์เวกเตอร์เป็นชีต PNG 2 เท่า (ช่องละ 384 px) ผ่าน Chromium
+// ใช้: node tools/art/render.js <โฟลเดอร์ปลายทาง> [ตัวกรอง เช่น heroes/jian]
+const fs = require('fs'), path = require('path'), { chromium } = require('playwright');
+const H = require('./heroes'), B = require('./beasts');
+const out = path.resolve(process.argv[2]), only = process.argv[3] || '';
+const IDS = ['jian', 'fan', 'lotus', 'rifle', 'shade', 'tiger'];
+const CLIPS = 'idle run jump fall jab cross uppercut kick airKick attack hit prone A1'.split(' ');
+const jobs = [];
+const sheet = fn => H.svg(1536, 192, H.seq(8, i => H.g(i * 192, 0, H.unify(fn(i)))));
+IDS.forEach((id, n) => CLIPS.forEach(c => jobs.push([`heroes/${id}/${c}`, () => sheet(i => H.art(n, c, i)), 1536, 192])));
+B.roster.forEach((_, n) => ['idle', 'move', 'attack', 'hit', 'defeat'].forEach(c =>
+  jobs.push([`monsters/M${String(n + 1).padStart(2, '0')}/${c}`, () => sheet(i => B.beast(n, c, i)), 1536, 192])));
+try { for (const s of require('./scenery')) jobs.push([`scenery/${s.id}`, () => {
+  const v = H.svg(s.w, s.h, s.draw());
+  // พื้นต้องต่อกันเนียน จึงไล่เฉดแนวตั้งล้วน
+  return s.id.endsWith('ground') ? v.replaceAll('x1=".3"', 'x1="0"').replaceAll('x2=".6"', 'x2="0"') : v;
+}, s.w, s.h]); }
+catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+(async () => {
+  const todo = jobs.filter(j => j[0].includes(only)), b = await chromium.launch();
+  await Promise.all([0, 1, 2, 3].map(async () => {
+    const p = await b.newPage({ deviceScaleFactor: 2 });
+    for (let j; (j = todo.shift());) {
+      await p.setViewportSize({ width: j[2], height: j[3] });
+      await p.setContent('<style>body{margin:0}svg{display:block}</style>' + j[1]());
+      const f = path.join(out, j[0] + '.png'); fs.mkdirSync(path.dirname(f), { recursive: true });
+      await p.screenshot({ path: f, omitBackground: true });
+    }
+  }));
+  await b.close();
+})();

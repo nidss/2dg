@@ -5,18 +5,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>หกวิถีผนึกฟ้า</title>
 <style>
-  html,body{margin:0;height:100%;background:#0d1020;color:#fff;font-family:system-ui,"Noto Sans Thai",sans-serif;overflow:hidden}
+  @font-face{font-family:Mitr;font-weight:500;src:url(assets/font/mitr-thai.woff2);unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+  @font-face{font-family:Mitr;font-weight:500;src:url(assets/font/mitr-latin.woff2);unicode-range:U+0000-00FF,U+2000-206F}
+  html,body{margin:0;height:100%;background:#0d1020;color:#fff;font-family:Mitr,system-ui,"Noto Sans Thai",sans-serif;overflow:hidden}
   #wrap{position:relative;width:min(100vw,177.78vh);aspect-ratio:16/9;margin:auto;top:50%;transform:translateY(-50%)}
   canvas{width:100%;height:100%;display:block}
   #touch{position:absolute;inset:auto 0 0 0;display:none;justify-content:space-between;padding:8px;pointer-events:none}
   #touch div{display:flex;gap:6px;pointer-events:auto}
-  #touch button{width:min(11vw,56px);height:min(11vw,56px);border-radius:50%;border:2px solid #fff8;background:#0006;color:#fff;font-size:16px;touch-action:none;user-select:none}
-  @media (pointer:coarse){#touch{display:flex}}
+  #touch button{width:min(11vw,56px);height:min(11vw,56px);border-radius:50%;border:3px solid #fffc;background:linear-gradient(#8f7be0cc,#5a3f9fcc);box-shadow:0 3px 0 #3b2040aa;color:#fff;font:500 17px Mitr,sans-serif;touch-action:none;user-select:none}
+  #pause{position:absolute;display:none;right:1.5%;top:11%;width:38px;height:38px;border-radius:50%;border:3px solid #fffc;background:#5a3f9fcc;color:#fff;font:500 13px Mitr,sans-serif;touch-action:none}
+  @media (pointer:coarse){#touch{display:flex}#pause{display:block}}
 </style>
 </head>
 <body>
 <div id="wrap">
   <canvas id="c" width="960" height="540"></canvas>
+  <button id="pause" data-k="KeyP" aria-label="พักเกม">II</button>
   <div id="touch">
     <div><button data-k="ArrowLeft">◀</button><button data-k="ArrowRight">▶</button><button data-k="ArrowDown">▼</button></div>
     <div><button data-k="KeyU">U</button><button data-k="KeyL">L</button><button data-k="KeyK">K</button><button data-k="KeyJ">J</button><button data-k="Space">⤒</button></div>

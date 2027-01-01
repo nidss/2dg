@@ -1,6 +1,6 @@
 'use strict';
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-const W = 960, H = 540, FLOOR = 470, CELL = 192, PX = 96, PY = 166, LEVEL_W = 5200, GRAVITY = 2000;
+const W = 960, H = 540, FLOOR = 470, CELL = 192, SRC = 384, HERO_SCALE = 0.92, PX = 96, PY = 166, LEVEL_W = 5200, GRAVITY = 2000;
 const STAGES = ['jian', 'fan', 'rifle', 'tiger', 'shade', 'lotus'];
 const STAGE_NAMES = ['ยอดกระบี่เมฆา', 'เวหาดารา', 'อรุณสมุทร', 'โอเอซิสเขี้ยวทอง', 'จันทร์เร้นพิภพ', 'อารามบัวพันไพร'];
 // อาชีพที่ใช้ปุ่ม L ยิงกระสุน (ที่เหลือฟันระยะประชิด)
@@ -12,8 +12,15 @@ function img(path) {
   if (!images[path]) { images[path] = new Image(); images[path].src = path; }
   return images[path];
 }
-const heroImg = (h, k) => img(`assets/heroes/${h.id}/${k}.png`);
-const mobImg = (m, k) => img(`assets/monsters/${m.code}/${k}.png`);
+const heroImg = (h, k) => img(`assets/heroes/${h.id}/${k}.webp`);
+const mobImg = (m, k) => img(`assets/monsters/${m.code}/${k}.webp`);
+const sceneImg = k => img(`assets/scenery/${STAGES[stage]}/${k}.webp`);
+// โหลดล่วงหน้า กันภาพหายตอนเปลี่ยนท่าหรือเปลี่ยนด่าน
+function preload() {
+  for (const k in player.hero.clips) heroImg(player.hero, k);
+  for (const m of mobs) for (const k in m.def.clips) mobImg(m.def, k);
+  for (const k of ['ground', 'island', 'deco0', 'deco1', 'deco2']) sceneImg(k);
+}
 
 // ---------- เสียง ----------
 let audio;
@@ -49,7 +56,7 @@ cv.addEventListener('pointerdown', e => {
 
 // ---------- สถานะเกม ----------
 let state = 'select', sel = 0, stage = 0, score = 0, cam = 0, shake = 0, clock = 0;
-let player, mobs, platforms, shots, texts, drops;
+let player, mobs, platforms, shots, texts, drops, decos, dust = [], slashes = [], sparks = [];
 
 function newPlayer(hero) {
   return { hero, x: 120, y: FLOOR, vx: 0, vy: 0, dir: 1, hp: 100, mp: 50, lv: 1, xp: 0, ground: true,
@@ -70,9 +77,16 @@ function loadStage() {
   mobs.push(newMob(boss, LEVEL_W - 350, true));
   platforms = [];
   for (let x = 420, i = 0; x < LEVEL_W - 900; x += 430, i++) platforms.push({ x, y: FLOOR - (i % 3 === 1 ? 145 : 100), w: 210 });
-  shots = []; texts = []; drops = []; cam = 0;
+  shots = []; texts = []; drops = []; dust = []; slashes = []; sparks = []; cam = 0;
+  decos = [];
+  for (let x = 60, i = 0; x < LEVEL_W - 160; x += 190 + (i * 67) % 130, i++) {
+    // ต้นไม้ใหญ่ไม่วางซ้อนหลังชาน
+    const under = platforms.some(f => x > f.x - 70 && x < f.x + f.w + 70);
+    decos.push({ x, k: under ? 1 + i % 2 : 0, s: 0.95 + (i * 37 % 30) / 100 });
+  }
   Object.assign(player, { x: 120, y: FLOOR, vx: 0, vy: 0, action: null, ground: true, inv: 1 });
   player.hp = Math.min(100, player.hp + 40);
+  preload();
 }
 
 function start() {
@@ -104,7 +118,7 @@ function act(name) {
     say(p.x, p.y - 160, p.hero.clips.A1.name, p.hero.color);
     p.inv = Math.max(p.inv, 0.6);
   }
-  p.action = name; p.clip = name; p.t = 0; p.hitDone = new Set(); p.fired = false;
+  p.action = name; p.clip = name; p.t = 0; p.hitDone = new Set(); p.fired = false; p.swung = false;
   beep(mv.cost ? 700 : 320, mv.cost ? 0.3 : 0.07, 'sawtooth');
 }
 
@@ -114,6 +128,8 @@ function damageMob(m, dmg, dir) {
   m.hp -= dmg; m.kb = dir * (m.boss ? 60 : 220); shake = 0.1;
   say(m.x, m.y - 110 * m.scale, dmg, '#ffe066');
   beep(180, 0.1);
+  sparks.push({ x: m.x - dir * 12, y: m.y - 50 * m.scale, life: 0.25, r: m.boss ? 46 : 34, a: Math.random() * 6 });
+  m.flash = 0.12;
   if (m.hp <= 0) {
     m.clip = 'defeat'; m.t = 0;
     score += m.boss ? 1000 : 100;
@@ -136,6 +152,10 @@ function hurt(dmg, fromX) {
 }
 
 // ---------- อัปเดต ----------
+function puffs(x, y, n) {
+  for (let i = 0; i < n; i++) dust.push({ x: x + (Math.random() - 0.5) * 40, y: y - 4, vx: (Math.random() - 0.5) * 60, r: 5 + Math.random() * 6, life: 0.4 });
+}
+
 function updatePlayer(dt) {
   const p = player, c = p.hero.clips;
   p.t += dt; p.inv -= dt; p.comboT -= dt; p.drop -= dt;
@@ -175,6 +195,11 @@ function updatePlayer(dt) {
     const mv = MOVES[p.action];
     const fps = mv ? mv.fps : p.action === 'fall' ? 10 : 16;
     const frame = Math.floor(p.t * fps), n = c[p.action].n;
+    if (mv && frame >= mv.hit - 1 && !p.swung) {
+      p.swung = true;
+      const gun = p.action === 'attack' && RANGED[p.hero.id];
+      if (!gun && p.action !== 'A1') slashes.push({ kind: p.action, dir: p.dir, life: 0.22, max: 0.22 });
+    }
     if (mv && frame >= mv.hit && frame <= mv.hit + 2) {
       if (p.action === 'attack' && RANGED[p.hero.id]) {
         if (!p.fired) { p.fired = true; shots.push({ x: p.x + p.dir * 60, y: p.y - 60, dir: p.dir, life: 0.8, color: RANGED[p.hero.id] }); }
@@ -195,13 +220,15 @@ function updatePlayer(dt) {
   }
   if (!p.action) {
     const next = !p.ground ? 'jump' : move ? 'run' : 'idle';
+    if (p.clip === 'jump' && next !== 'jump') puffs(p.x, p.y, 5);
     if (next !== p.clip) { p.clip = next; p.t = 0; }
+    if (next === 'run' && (p.step = (p.step || 0) + dt) > 0.16) { p.step = 0; puffs(p.x - p.dir * 18, p.y, 1); }
   }
 }
 
 function updateMob(m, dt) {
   const p = player, clip = m.def.clips[m.clip];
-  m.t += dt; m.cool -= dt;
+  m.t += dt; m.cool -= dt; m.flash = (m.flash || 0) - dt;
   m.x += m.kb * dt; m.kb *= Math.pow(0.002, dt);
   const done = m.t * clip.fps >= clip.n;
   if (m.clip === 'defeat') { if (done) m.gone = true; return; }
@@ -263,6 +290,10 @@ function update(dt) {
     }
   }
   for (const t of texts) { t.y -= 45 * dt; t.life -= dt; }
+  for (const d of dust) { d.x += d.vx * dt; d.y -= 18 * dt; d.r += 10 * dt; d.life -= dt; }
+  for (const s of slashes) s.life -= dt;
+  for (const s of sparks) s.life -= dt;
+  dust = dust.filter(d => d.life > 0); slashes = slashes.filter(s => s.life > 0); sparks = sparks.filter(s => s.life > 0);
   const boss = mobs.some(m => m.boss);
   mobs = mobs.filter(m => !m.gone); shots = shots.filter(s => s.life > 0);
   drops = drops.filter(d => !d.got); texts = texts.filter(t => t.life > 0);
@@ -276,111 +307,232 @@ function update(dt) {
 }
 
 // ---------- วาดภาพ ----------
-function sprite(image, frame, x, y, dir, scale = 1) {
-  if (!image.complete || !image.naturalWidth) return;
-  ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(dir * scale, scale);
-  ctx.drawImage(image, frame * CELL, 0, CELL, CELL, -PX, -PY, CELL, CELL);
+// ขยาย canvas ตามความละเอียดจอจริง ภาพจึงคมบนมือถือและจอ 2K
+function fit() {
+  const k = Math.max(1, Math.min(2, cv.clientWidth * devicePixelRatio / W));
+  if (cv.width !== Math.round(W * k)) { cv.width = Math.round(W * k); cv.height = Math.round(H * k); }
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+  ctx.imageSmoothingQuality = 'high';
+}
+const ready = i => i.complete && i.naturalWidth;
+
+function sprite(image, frame, x, y, dir, scale = 1, sy = scale) {
+  if (!ready(image)) return;
+  ctx.save(); ctx.translate(x, y); ctx.scale(dir * scale, sy);
+  ctx.drawImage(image, frame * SRC, 0, SRC, SRC, -PX, -PY, CELL, CELL);
   ctx.restore();
 }
 
-function text(msg, x, y, size = 18, color = '#fff', align = 'center') {
-  ctx.font = `bold ${size}px system-ui, "Noto Sans Thai", sans-serif`;
-  ctx.textAlign = align; ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = '#101425';
+function text(msg, x, y, size = 18, color = '#fff', align = 'center', edge = '#3b2040') {
+  ctx.font = `500 ${size}px Mitr, system-ui, "Noto Sans Thai", sans-serif`;
+  ctx.textAlign = align; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3.5, size / 5); ctx.strokeStyle = edge;
   ctx.strokeText(msg, x, y); ctx.fillStyle = color; ctx.fillText(msg, x, y);
 }
 
+function round(x, y, w, h, r, fill, stroke, lw = 3) {
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+function vgrad(y0, y1, a, b) { const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; }
+function blob(x, y, rx, ry, color) { ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); }
+
 // ภาพฉากแต่ละไฟล์มี 2 ช่อง: บน = เมือง, ล่าง = ทุ่ง
-function background(id, offset, panel) {
+function background(id, offset, panel, alpha = 1) {
   const image = img(`assets/bg/${id}.jpg`);
-  ctx.fillStyle = '#27345c'; ctx.fillRect(0, 0, W, H);
-  if (!image.complete || !image.naturalWidth) return;
+  if (alpha >= 1) { ctx.fillStyle = '#8fb4e8'; ctx.fillRect(0, 0, W, H); }
+  if (!ready(image) || alpha <= 0) return;
   const half = image.naturalHeight / 2, bw = image.naturalWidth * H / half;
+  ctx.globalAlpha = Math.min(1, alpha);
   // สลับกลับด้านทุกแผ่นเพื่อให้รอยต่อเนียน
   for (let i = Math.floor(offset / bw); i * bw - offset < W; i++) {
     ctx.save(); ctx.translate(i * bw - offset, 0);
     if (i % 2) { ctx.translate(bw, 0); ctx.scale(-1, 1); }
-    ctx.drawImage(image, 0, panel * half, image.naturalWidth, half, 0, 0, bw + 1, H);
+    ctx.drawImage(image, 0, panel * half + 1, image.naturalWidth, half - 2, 0, 0, bw + 1, H);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+const PETAL = { jian: '#ffb13d', fan: '#fff3b8', rifle: '#ffffff', tiger: '#ffe0a0', shade: '#7dffd8', lotus: '#ffb6d0' };
+function petals() {
+  const glow = stage === 1 || stage === 4; // ด่านดาวและถ้ำเป็นละอองแสงแทนกลีบไม้
+  for (let i = 0; i < 22; i++) {
+    const sp = 18 + i % 5 * 9, x = ((i * 137 - clock * sp * 1.4 - cam * (0.5 + i % 3 * 0.2)) % (W + 40) + W + 40) % (W + 40) - 20;
+    const y = glow ? (H - (clock * sp * 0.6 + i * 71) % H) : (clock * sp + i * 71) % H, a = clock * (1 + i % 3) + i;
+    ctx.save(); ctx.translate(x + Math.sin(a) * 12, y); ctx.globalAlpha = glow ? 0.45 + Math.sin(a * 2) * 0.35 : 0.8;
+    if (glow) blob(0, 0, 2 + i % 3, 2 + i % 3, PETAL[STAGES[stage]]);
+    else { ctx.rotate(a); ctx.scale(1, 0.5 + Math.abs(Math.sin(a)) * 0.5); blob(0, 0, 5 + i % 3, 3, PETAL[STAGES[stage]]); }
     ctx.restore();
   }
 }
 
-function ledge(x, y, w, h, color) {
-  ctx.fillStyle = '#4a4258'; ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = color; ctx.fillRect(x - 4, y - 4, w + 8, 14);
-  ctx.fillStyle = '#0003';
-  for (let i = 12; i < w - 20; i += 46) ctx.fillRect(x + i, y + 22, 26, 6);
+// รอยฟันรูปจันทร์เสี้ยว เกาะตามตัวละคร
+function slash(s, p) {
+  const k = 1 - s.life / s.max, big = s.kind === 'attack', kick = s.kind === 'kick' || s.kind === 'airKick';
+  const R = big ? 82 : kick ? 64 : 40, up = s.kind === 'uppercut';
+  ctx.save(); ctx.translate(p.x + s.dir * (big ? 22 : 30), p.y - (up ? 72 : 48)); ctx.scale(s.dir, 1);
+  ctx.rotate((up ? -1.3 : -0.5) + k * 0.9); ctx.globalAlpha = 1 - k * k;
+  const g = ctx.createRadialGradient(0, 0, R * 0.45, 0, 0, R);
+  g.addColorStop(0, '#fff0'); g.addColorStop(0.65, p.hero.color + 'aa'); g.addColorStop(0.9, '#fffffff0'); g.addColorStop(1, p.hero.color);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, -1.05, 1.05); ctx.arc(-R * 0.32, 0, R * 0.92, 0.92, -0.92, true); ctx.fill();
+  ctx.restore();
+}
+function spark(s) {
+  const k = 1 - s.life / 0.25; ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.a); ctx.globalAlpha = 1 - k;
+  for (const [r, c] of [[s.r, '#ffb52e'], [s.r * 0.68, '#fff6c9']]) {
+    ctx.fillStyle = c; ctx.beginPath();
+    for (let i = 0; i < 12; i++) { const q = r * (0.5 + k * 0.6) * (i % 2 ? 0.45 : 1), a = i * Math.PI / 6; ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
-function bar(x, y, w, v, max, color) {
-  ctx.fillStyle = '#101425'; ctx.fillRect(x - 2, y - 2, w + 4, 14);
-  ctx.fillStyle = color; ctx.fillRect(x, y, w * Math.max(0, v) / max, 10);
+function portal(x, y, open) {
+  blob(x, y - 2, 52, 10, '#3b204055');
+  ctx.save(); ctx.translate(x, y - 72);
+  if (open) { ctx.shadowColor = '#fff2a0'; ctx.shadowBlur = 30; }
+  ctx.lineWidth = 15; ctx.strokeStyle = '#3b2040'; ctx.beginPath(); ctx.ellipse(0, 0, 42, 64, 0, 0, 7); ctx.stroke();
+  ctx.shadowBlur = 0; ctx.lineWidth = 11; ctx.strokeStyle = open ? '#ffcf5a' : '#a79ab8'; ctx.stroke();
+  const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 60);
+  g.addColorStop(0, open ? '#ffffff' : '#6d5f86'); g.addColorStop(0.5, open ? '#a8ecff' : '#54476e'); g.addColorStop(1, open ? '#7a6cf0' : '#3f3357');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, 37, 59, 0, 0, 7); ctx.fill();
+  if (open) for (let i = 0; i < 3; i++) {
+    ctx.strokeStyle = '#ffffffb0'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath();
+    ctx.ellipse(0, 0, 10 + i * 9, 18 + i * 14, 0, clock * 3 + i * 2, clock * 3 + i * 2 + 2.2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function bar(x, y, w, v, max, c1, c2, h = 12) {
+  round(x - 2.5, y - 2.5, w + 5, h + 5, h, '#3b2040');
+  const k = Math.max(0, Math.min(1, v / max)) * w;
+  if (k > 1) {
+    ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.clip();
+    ctx.fillStyle = vgrad(y, y + h, c1, c2); ctx.fillRect(x, y, k, h);
+    ctx.fillStyle = '#ffffff66'; ctx.fillRect(x, y + 1.5, k, h * 0.28); ctx.restore();
+  }
+}
+
+function heart(x, y, color, mp) {
+  const s = 1 + Math.sin(clock * 5 + x) * 0.07;
+  ctx.save(); ctx.translate(x, y + Math.sin(clock * 3 + x) * 3); ctx.scale(s, s); ctx.beginPath();
+  if (mp) { ctx.moveTo(0, -17); ctx.bezierCurveTo(4, -8, 13, 0, 11, 7); ctx.bezierCurveTo(9, 17, -9, 17, -11, 7); ctx.bezierCurveTo(-13, 0, -4, -8, 0, -17); }
+  else { ctx.moveTo(0, 13); ctx.bezierCurveTo(-26, -3, -14, -21, 0, -9); ctx.bezierCurveTo(14, -21, 26, -3, 0, 13); }
+  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 2.6; ctx.strokeStyle = '#3b2040'; ctx.lineJoin = 'round'; ctx.stroke();
+  blob(-5, -4, 3, 4, '#ffffffc0'); ctx.restore();
 }
 
 function drawWorld() {
-  const p = player, color = DATA.heroes.find(h => h.id === STAGES[stage]).color;
-  background(STAGES[stage], cam * 0.35, cam > LEVEL_W - W * 2 ? 0 : 1);
+  const p = player, id = STAGES[stage], x0 = Math.floor(cam / 480) * 480;
+  background(id, cam * 0.35, 1);
+  background(id, cam * 0.35, 0, (cam - (LEVEL_W - W * 2.5)) / 350); // ค่อย ๆ เปลี่ยนเป็นฉากเมืองใกล้บอส
+  // หมอกจางแยกฉากหลังออกจากตัวละคร
+  ctx.fillStyle = vgrad(0, H, '#ffffff00', stage === 4 ? '#9a7cff40' : '#fff4e070'); ctx.fillRect(0, 0, W, H);
   ctx.save();
-  if (shake > 0) ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
-  ctx.translate(-Math.round(cam), 0);
-  ledge(cam - 10, FLOOR, W + 20, H - FLOOR, color);
-  for (const f of platforms) ledge(f.x, f.y, f.w, 26, color);
-  const cleared = !mobs.some(m => m.boss);
-  ctx.fillStyle = cleared ? `rgba(255,230,110,${0.6 + Math.sin(clock * 6) * 0.25})` : '#0007';
-  ctx.beginPath(); ctx.ellipse(LEVEL_W - 60, FLOOR - 65, 38, 65, 0, 0, Math.PI * 2); ctx.fill();
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7);
+  ctx.translate(-cam, 0);
+  for (const d of decos) {
+    const i = sceneImg('deco' + d.k), s = 160 * d.s * (d.k ? 0.8 : 1.15);
+    if (ready(i) && Math.abs(d.x - cam - W / 2) < W) ctx.drawImage(i, d.x - s / 2, FLOOR - s * 0.95 + 2, s, s);
+  }
+  for (const f of platforms) {
+    if (ready(sceneImg('island'))) ctx.drawImage(sceneImg('island'), f.x - 20, f.y - 17, 250, 120);
+  }
+  portal(LEVEL_W - 60, FLOOR, !mobs.some(m => m.boss));
+  for (let x = x0 - 480; x < cam + W + 20; x += 480) if (ready(sceneImg('ground'))) ctx.drawImage(sceneImg('ground'), x, FLOOR - 17, 480.5, 120);
+
   for (const m of mobs) {
     if (Math.abs(m.x - cam - W / 2) > W) continue;
-    const c = m.def.clips[m.clip], f = Math.floor(m.t * c.fps);
-    sprite(mobImg(m.def, m.clip), m.clip === 'idle' || m.clip === 'move' ? f % c.n : Math.min(f, c.n - 1), m.x, m.y, m.dir, m.scale);
-    if (m.clip !== 'defeat' && !m.boss && m.hp < m.max) bar(m.x - 25, m.y - 105, 50, m.hp, m.max, '#f55');
+    const c = m.def.clips[m.clip], f = Math.floor(m.t * c.fps), loop = m.clip === 'idle' || m.clip === 'move';
+    if (m.clip !== 'defeat') blob(m.x, m.y + 1, 38 * m.scale, 7 * m.scale, '#3b204044');
+    if (m.flash > 0) ctx.filter = 'brightness(1.6)';
+    sprite(mobImg(m.def, m.clip), loop ? f % c.n : Math.min(f, c.n - 1), m.x, m.y + 2, m.dir, m.scale);
+    ctx.filter = 'none';
+    if (m.clip !== 'defeat' && !m.boss && m.hp < m.max) bar(m.x - 27, m.y - 104, 54, m.hp, m.max, '#ff9aa4', '#ee4560', 7);
+  }
+
+  for (const d of dust) blob(d.x, d.y, d.r, d.r * 0.8, `rgba(255,250,240,${d.life * 1.6})`);
+  // เงาฉายลงพื้นหรือชานที่อยู่ใต้เท้า
+  let gy = FLOOR;
+  for (const f of platforms) if (p.x > f.x - 10 && p.x < f.x + f.w + 10 && f.y >= p.y - 1) gy = Math.min(gy, f.y);
+  const far = Math.max(0.45, 1 - (gy - p.y) / 260); blob(p.x, gy + 1, 30 * far, 6 * far, '#3b204055');
+  if (p.action === 'A1') {
+    const k = p.t * 1.7;
+    for (const r of [1, 0.72]) {
+      ctx.globalAlpha = Math.max(0, 1 - k) * r; ctx.strokeStyle = r === 1 ? p.hero.color : '#fff'; ctx.lineWidth = 16 * r * Math.max(0.1, 1 - k);
+      ctx.beginPath(); ctx.ellipse(p.x, p.y - 50, p.t * 440 * r, p.t * 210 * r, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
   const pc = p.hero.clips[p.clip];
   const fps = MOVES[p.clip]?.fps ?? (p.clip === 'hit' ? 16 : p.clip === 'fall' ? 10 : pc.fps);
   let frame = Math.floor(p.t * fps);
   frame = p.clip === 'idle' || p.clip === 'run' ? frame % pc.n : Math.min(frame, pc.n - 1);
-  if (p.hp <= 0 || p.inv <= 0 || p.action || Math.floor(clock * 14) % 2) sprite(heroImg(p.hero, p.clip), frame, p.x, p.y, p.dir);
+  // ยืดหดเล็กน้อยตามความเร็วแนวดิ่ง ให้ดูนุ่ม
+  const st = p.ground ? 0 : Math.max(-0.05, Math.min(0.06, -p.vy / 12000));
+  ctx.globalAlpha = p.hp > 0 && p.inv > 0 && p.action !== 'A1' && Math.floor(clock * 14) % 2 ? 0.45 : 1;
+  sprite(heroImg(p.hero, p.clip), frame, p.x, p.y + 2, p.dir, HERO_SCALE * (1 - st), HERO_SCALE * (1 + st));
+  ctx.globalAlpha = 1;
+  for (const s of slashes) slash(s, p);
   for (const s of shots) {
-    ctx.fillStyle = s.color; ctx.shadowColor = s.color; ctx.shadowBlur = 14;
-    ctx.beginPath(); ctx.ellipse(s.x, s.y, 16, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+    const g = ctx.createLinearGradient(s.x - s.dir * 60, 0, s.x, 0); g.addColorStop(0, s.color + '00'); g.addColorStop(1, s.color);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(s.x - s.dir * 60, s.y); ctx.quadraticCurveTo(s.x, s.y - 14, s.x + s.dir * 6, s.y); ctx.quadraticCurveTo(s.x, s.y + 14, s.x - s.dir * 60, s.y); ctx.fill();
+    blob(s.x, s.y, 11, 9, s.color); blob(s.x + s.dir * 2, s.y - 1, 6, 5, '#fff');
   }
-  if (p.action === 'A1') {
-    ctx.strokeStyle = p.hero.color; ctx.lineWidth = 6; ctx.globalAlpha = Math.max(0, 1 - p.t * 1.7);
-    ctx.beginPath(); ctx.ellipse(p.x, p.y - 55, p.t * 450, p.t * 220, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
-  }
-  for (const d of drops) text(d.mp ? '◆' : '♥', d.x, d.y, 30, d.mp ? '#6cf' : '#f66');
-  for (const t of texts) text(t.msg, t.x, t.y, 20, t.color);
+  for (const s of sparks) spark(s);
+  for (const d of drops) heart(d.x, d.y, d.mp ? '#55b8ff' : '#ff6b81', d.mp);
+  for (const t of texts) { ctx.globalAlpha = Math.min(1, t.life * 3); text(t.msg, t.x, t.y, typeof t.msg === 'number' ? 27 : 20, t.color); }
+  ctx.globalAlpha = 1;
   ctx.restore();
+  petals();
+  drawHud();
+}
 
-  bar(20, 20, 220, p.hp, 100, '#f45b69'); bar(20, 40, 220, p.mp, 100, '#4aa8ff'); bar(20, 60, 220, p.xp, 100, '#ffd25a');
-  text(`${p.hero.name}  Lv.${p.lv}`, 20, 95, 16, p.hero.color, 'left');
-  text(`ด่าน ${stage + 1}/6  ${STAGE_NAMES[stage]}`, W / 2, 30);
-  text(`คะแนน ${score}`, W - 20, 30, 18, '#fff', 'right');
+function drawHud() {
+  const p = player, pill = 'rgba(255,250,240,.9)';
+  round(12, 12, 292, 84, 26, pill, '#3b2040');
+  // รูปหน้าตัวละครในวงกลม
+  ctx.save(); ctx.beginPath(); ctx.arc(54, 54, 33, 0, 7); ctx.fillStyle = p.hero.color; ctx.fill(); ctx.clip();
+  sprite(heroImg(p.hero, 'idle'), 0, 50, 126, 1, 0.84); ctx.restore();
+  ctx.beginPath(); ctx.arc(54, 54, 33, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = '#3b2040'; ctx.stroke();
+  round(28, 78, 52, 20, 10, '#ffcf5a', '#3b2040', 2.5); text('Lv.' + p.lv, 54, 93, 13, '#fff');
+  ctx.font = '500 15px Mitr, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#3b2040'; ctx.fillText(p.hero.name + ' · ' + p.hero.job, 98, 33);
+  bar(100, 42, 188, p.hp, 100, '#ff9aa4', '#ee4560'); bar(100, 61, 188, p.mp, 100, '#9adcff', '#3f93ee'); bar(100, 80, 188, p.xp, 100, '#fff0a0', '#ffb52e', 6);
+  round(W / 2 - 130, 12, 260, 32, 16, pill, '#3b2040');
+  ctx.textAlign = 'center'; ctx.fillStyle = '#3b2040'; ctx.font = '500 16px Mitr, sans-serif'; ctx.fillText(`ด่าน ${stage + 1}/6  ${STAGE_NAMES[stage]}`, W / 2, 34);
+  round(W - 172, 12, 160, 32, 16, pill, '#3b2040'); ctx.fillStyle = '#3b2040'; ctx.fillText(`คะแนน ${score}`, W - 92, 34);
   const boss = mobs.find(m => m.boss);
-  if (boss && Math.abs(boss.x - p.x) < 600) { text(boss.def.name, W / 2, 62, 16, '#ffb'); bar(W / 2 - 200, 72, 400, boss.hp, boss.max, '#e0475b'); }
-  if (stage === 0 && p.x < 700) text('←→ วิ่ง   Space กระโดด   J หมัด   K เตะ   L อาวุธ   U สกิล   P พัก', W / 2, 130, 16);
+  if (boss && Math.abs(boss.x - p.x) < 600) { text(boss.def.name, W / 2, 68, 18, '#ffe9a8'); bar(W / 2 - 200, 78, 400, boss.hp, boss.max, '#ff9aa4', '#d8324f', 14); }
+  if (stage === 0 && p.x < 700) text('←→ วิ่ง   Space กระโดด   J หมัด   K เตะ   L อาวุธ   U สกิล   P พัก', W / 2, 135, 16);
 }
 
 function drawSelect() {
   background('jian', 0, 0);
-  ctx.fillStyle = '#0a0e2099'; ctx.fillRect(0, 0, W, H);
-  text('หกวิถีผนึกฟ้า', W / 2, 75, 46, '#ffe8ab');
-  text('เลือกตัวละคร (←→ แล้วกด Enter หรือแตะ 2 ครั้ง)', W / 2, 112, 18);
+  ctx.fillStyle = vgrad(0, H, '#fff6e055', '#6a4bc0aa'); ctx.fillRect(0, 0, W, H);
+  text('หกวิถีผนึกฟ้า', W / 2, 76, 54, '#ffdf7a');
+  text('เลือกตัวละคร (←→ แล้วกด Enter หรือแตะ 2 ครั้ง)', W / 2, 114, 18);
   DATA.heroes.forEach((h, i) => {
-    const x = 105 + i * 150, on = i === sel, clip = on ? 'run' : 'idle';
-    ctx.fillStyle = on ? h.color + '55' : '#0006'; ctx.fillRect(x - 70, 140, 140, 250);
-    if (on) { ctx.strokeStyle = h.color; ctx.lineWidth = 4; ctx.strokeRect(x - 70, 140, 140, 250); }
-    sprite(heroImg(h, clip), Math.floor(clock * h.clips[clip].fps) % 8, x, 310, 1, on ? 1.15 : 1);
-    text(h.name, x, 345, 17, h.color); text(h.job, x, 372, 15);
+    const x = 105 + i * 150, on = i === sel, clip = on ? 'run' : 'idle', y = on ? 134 : 142;
+    round(x - 68, y, 136, 252, 24, on ? vgrad(y, y + 252, '#fffdf4', h.color) : '#fffaf0b8', on ? '#3b2040' : '#3b204088', on ? 4 : 3);
+    blob(x, 312, 38, 8, '#3b204033');
+    sprite(heroImg(h, clip), Math.floor(clock * h.clips[clip].fps) % 8, x + 3, 312, 1, on ? 1.04 : 0.9);
+    text(h.name, x, 349, 19, on ? '#fff' : h.color); text(h.job, x, 374, 14);
   });
-  text('▶ เริ่มเกม', W / 2, 455, 30, '#ffe066');
-  text('J หมัดคอมโบ • K เตะ • L อาวุธ • U สกิล (ใช้ MP) • ↓+Space ลงจากชาน', W / 2, 505, 15);
+  const b = 1 + Math.sin(clock * 4) * 0.03;
+  ctx.save(); ctx.translate(W / 2, 443); ctx.scale(b, b); round(-110, -30, 220, 56, 28, vgrad(-30, 26, '#ffe38a', '#ff9f43'), '#3b2040', 4); text('เริ่มเกม', 0, 8, 28); ctx.restore();
+  text('J หมัดคอมโบ • K เตะ • L อาวุธ • U สกิล (ใช้ MP) • ↓+Space ลงจากชาน', W / 2, 508, 15);
 }
 
 function overlay(title, sub) {
-  ctx.fillStyle = '#0a0e20bb'; ctx.fillRect(0, 0, W, H);
-  text(title, W / 2, H / 2 - 10, 48, '#ffe8ab'); text(sub, W / 2, H / 2 + 35, 20);
+  ctx.fillStyle = '#3b204088'; ctx.fillRect(0, 0, W, H);
+  round(W / 2 - 270, H / 2 - 90, 540, 160, 36, '#fffaf0f2', '#3b2040', 4);
+  text(title, W / 2, H / 2, 50, '#ffcf5a');
+  ctx.font = '500 19px Mitr, sans-serif'; ctx.fillStyle = '#3b2040'; ctx.fillText(sub, W / 2, H / 2 + 42);
 }
 
 function draw() {
+  fit();
   if (state === 'select') return drawSelect();
   drawWorld();
   if (state === 'pause') overlay('พักเกม', 'กด P หรือแตะจอเพื่อเล่นต่อ');
