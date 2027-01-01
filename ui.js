@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const ui = { open: null, sel: null, stale: true };
 const KEY_LABEL = ['1', '2', '3', '4', 'Q', 'E', 'R', 'U'];
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
-const pic = src => `<img src="${src}" alt="" draggable="false">`;
+const pic = src => `<img src="${src + VER}" alt="" draggable="false">`;
 
 function toast(msg, color) {
   const t = el('div', 'toast'); t.textContent = msg; if (color) t.style.borderColor = color;
@@ -14,7 +14,7 @@ function toast(msg, color) {
 
 function openWin(tab) {
   if (state !== 'play' || player.hp <= 0) return;
-  ui.open = ui.open === tab ? null : tab; ui.sel = null; ui.stale = true;
+  sfx('open'); ui.open = ui.open === tab ? null : tab; ui.sel = null; ui.stale = true;
   for (const k in keys) keys[k] = false;
 }
 
@@ -79,17 +79,21 @@ function drawHotbar() {
   player.hot.forEach((h, i) => {
     const b = hotEls[i], s = h && h.skill && SKILLS[player.hero.id].find(s => s.key === h.skill);
     b.innerHTML = (h ? pic(s ? skillIcon(s) : `assets/items/${h.item}.webp`) : '') + `<i>${KEY_LABEL[i]}</i>` + (h && h.item ? `<b>${countItem(h.item)}</b>` : '') + '<u></u>';
+    b.poor = undefined;
     b.classList.toggle('dim', !!h && !!h.item && !countItem(h.item));
   });
 }
-// เงาคูลดาวน์อัปเดตทุกเฟรม
+// เงาคูลดาวน์ แก้ DOM เฉพาะตอนค่าเปลี่ยน ไม่ให้เบราว์เซอร์จัดหน้าใหม่ทุกเฟรม
 function tickHotbar() {
   player.hot.forEach((h, i) => {
-    const u = hotEls[i].querySelector('u'); if (!u) return;
-    let k = 0;
-    if (h && h.skill) { const s = SKILLS[player.hero.id].find(s => s.key === h.skill), cd = player.cd[h.skill] || 0; k = cd / s.cd; hotEls[i].classList.toggle('poor', player.sp < s.cost); u.textContent = cd > 1 ? Math.ceil(cd) : ''; }
-    else { if (h) k = player.potCd / 0.8; hotEls[i].classList.remove('poor'); u.textContent = ''; }
-    u.style.height = Math.max(0, Math.min(1, k)) * 100 + '%';
+    const e = hotEls[i], u = e.lastChild; if (!u) return;
+    let k = 0, txt = '', poor = false;
+    if (h && h.skill) { const s = SKILLS[player.hero.id].find(s => s.key === h.skill), cd = player.cd[h.skill] || 0; k = cd / s.cd; poor = player.sp < s.cost; if (cd > 1) txt = '' + Math.ceil(cd); }
+    else if (h) k = player.potCd / 0.8;
+    const top = (Math.round(Math.max(0, Math.min(1, k)) * 50) / 50).toFixed(2);
+    if (u.v !== top) { u.v = top; u.style.transform = `scaleY(${top})`; }
+    if (e.cdText !== txt || !u.nextSibling && txt) { e.cdText = txt; e.dataset.cd = txt; }
+    if (e.poor !== poor) { e.poor = poor; e.classList.toggle('poor', poor); }
   });
 }
 
@@ -186,14 +190,26 @@ function drawWin() {
 }
 
 $('mBag').onclick = () => openWin('bag'); $('mSkill').onclick = () => openWin('skill');
+// ---------- เสียง ----------
+for (const k of ['mus', 'sfx']) {
+  const r = $('v_' + k); r.value = snd.set[k] * 100;
+  r.oninput = () => { snd.set[k] = r.value / 100; snd.set.mute = false; applyVol(); showMute(); };
+  r.onchange = () => { sfx('pick'); r.blur(); };
+}
+function showMute() { $('mute').textContent = snd.set.mute ? 'เปิดเสียง' : 'ปิดเสียง'; }
+function toggleMute() { snd.set.mute = !snd.set.mute; applyVol(); showMute(); toast(snd.set.mute ? 'ปิดเสียงแล้ว' : 'เปิดเสียงแล้ว'); }
+$('mute').onclick = toggleMute; showMute();
+addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) toggleMute(); });
+
 $('quit').onclick = () => { isDirty = true; save(); state = 'select'; };
 $('wipe').onclick = () => { const h = DATA.heroes[sel]; if (confirm(`ลบข้อมูลของ ${h.name} แล้วเริ่มใหม่ตั้งแต่เลเวล 1?`)) { localStorage.removeItem(SAVE(h.id)); } };
 // ไม่ให้ปุ่ม DOM ค้างโฟกัส ไม่งั้น Space จะไปกดปุ่มแทนการกระโดด
-$('ui').addEventListener('click', () => document.activeElement?.blur());
+$('ui').addEventListener('click', e => { document.activeElement?.blur(); if (e.target.closest('.btn,#win .cell,.skill')) sfx('ui'); });
 
 function syncUi() {
   const ds = $('wrap').dataset;
   if (ds.state !== state) { ds.state = state; ui.stale = true; if (state !== 'play') ui.open = null; }
+  const veil = hold && !hold.out ? '1' : ''; if (ds.veil !== veil) ds.veil = veil;
   if (state === 'select') { $('wipe').hidden = !readSaveCached(DATA.heroes[sel].id); return; }
   if (!player || state === 'load') return;
   if (ui.stale && !(drag && drag.ghost)) { ui.stale = false; drawHotbar(); drawWin(); $('mSkill').classList.toggle('new', player.pts > 0); $('mSkill').dataset.n = player.pts; }

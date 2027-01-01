@@ -1,11 +1,11 @@
-const fs=require('fs'),{p,o,g,line,op,tube,star,gem,seq,flower,ink,gold,pale,white,milk}=require('./heroes')
+const fs=require('fs'),{at,p,o,g,line,op,tube,star,gem,seq,flower,ink,gold,pale,white,milk}=require('./heroes')
 const roster=fs.readFileSync(__dirname+'/roster.txt','utf8').trim().split('\n').map(r=>{let [name,id,c,skill]=r.split('|');return {name,id,colors:c.split(' ').map(x=>'#'+x),skill}})
 const {sin,cos,PI,abs,max,min}=Math
 function beast(n,m,i){
  let {id,colors:[a,b,c]}=roster[n],has=(...k)=>k.includes(id)
  const bird=has('falcon','owl','gull','raven'),insect=has('moth','butterfly','bat'),water=has('koi','angler','puffer'),crust=has('cannon','hermit','crab'),bug=has('spider','woodspider','scorpion'),rock=has('golem','pillar','stump','mummy'),dragon=has('drake','wyrm'),pet=has('lion','fox','tiger','squirrel','mouse','jackal','mole','otter','ram','deer'),fly=bird||insect||water||has('jelly','lantern','drake','golem')
- const pair=fn=>fn(-1)+fn(1),pi=PI,q=sin(i*pi/4),k=cos(i*pi/4),move=m==='move',atk=m==='attack',dead=m==='defeat',hit=m==='hit',blink=m==='idle'&&i===6,
- u=atk?[0,-.22,-.4,.82,1,.55,.17,0][i]:0,pow=max(0,u),pain=hit?[0,.5,1,.86,.55,.35,.1,0][i]:0,d=dead?[0,.15,.4,.66,.78,.89,.95,.99][i]:0,flap=move?sin(i*pi/2):q,action=move?1:.26
+ const pair=fn=>fn(-1)+fn(1),pi=PI,q=sin(i*pi/4),k=cos(i*pi/4),move=m==='move',atk=m==='attack',dead=m==='defeat',hit=m==='hit',blink=m==='idle'&&(i|0)===6,
+ u=atk?at([0,-.22,-.4,.82,1,.55,.17,0],i):0,pow=max(0,u),pain=hit?at([0,.5,1,.86,.55,.35,.1,0],i):0,d=dead?at([0,.15,.4,.66,.78,.89,.95,.99],i):0,flap=move?sin(i*pi/2):q,action=move?1:.26
  let under='',mid='',over='',face='',top='',base='',add='',s=n%7===0?1.025:1
  const h=fly?65:has('squid','cobra')?51:rock?45:has('clam','lotus','mushroom')?36:39
  const bob=fly?6*q:move?-6*abs(k):1.5*q

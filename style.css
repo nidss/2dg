@@ -18,7 +18,8 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 .cell img,.skill img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
 .cell i{position:absolute;left:.3em;top:.1em;font:500 .7em Mitr;color:#fff;text-shadow:0 0 .2em #3b2040,0 0 .2em #3b2040,0 0 .2em #3b2040}
 .cell b{position:absolute;right:.25em;bottom:0;font:500 .75em Mitr;color:#fff;text-shadow:0 0 .2em #3b2040,0 0 .2em #3b2040,0 0 .2em #3b2040}
-.cell u{position:absolute;inset:auto 0 0 0;background:#3b2040b0;color:#fff;text-decoration:none;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden}
+.cell u{position:absolute;inset:0;background:#3b2040b0;transform:scaleY(0);transform-origin:bottom;pointer-events:none}
+.cell[data-cd]::after{content:attr(data-cd);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;text-shadow:0 0 .2em #3b2040,0 0 .2em #3b2040}
 .cell small{font-size:.66em;color:#9b8aa8}
 .cell.on{outline:.18em solid #ffb52e;outline-offset:-.02em}
 .cell.dim img,.skill.dim img{opacity:.4;filter:grayscale(.7)}
@@ -65,6 +66,13 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 #quit{display:none;left:50%;top:69%;transform:translateX(-50%)}
 #wipe{right:1em;bottom:1em;font-size:.85em}
 #wrap:not([data-state=play]) :is(#hotbar,#menu,#win){display:none!important}
+#vol{position:absolute;display:none;gap:.3em .9em;align-items:center;font-size:.85em;background:#fffaf0e6;border:.16em solid #3b2040;border-radius:1em;padding:.4em .9em}
+#vol label{display:flex;align-items:center;justify-content:space-between;gap:.6em}
+#vol input{width:6.5em;accent-color:#7a62cf;touch-action:none}
+#wrap[data-state=select] #vol{display:grid;left:.9em;bottom:.8em;font-size:.72em}
+#wrap[data-state=pause] #vol{display:flex;left:50%;top:79%;transform:translateX(-50%)}
+#wrap[data-veil="1"] :is(#hotbar,#menu,#touch,#pause){visibility:hidden}
+#vol .btn{white-space:nowrap}
 #wrap:not([data-state=select]) #wipe{display:none}
 #wrap[data-state=pause] #quit{display:block}
 @media (pointer:coarse){

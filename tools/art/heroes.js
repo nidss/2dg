@@ -116,33 +116,35 @@ function torso(q,t,trim=false){
  if(ci===3)s+=seq(2,i=>g(-14+i*6,-28,p('M-2 0Q0 -2 2 0V8Q0 11 -2 8Z',gold,ink,1.4),12))
  return s
 }
+// ค่าระหว่างคีย์เฟรม ให้เรนเดอร์เฟรมกลางได้ (i เป็นทศนิยมได้)
+function at(a,i){const k=Math.floor(i),b=a[Math.min(k+1,a.length-1)];return a[k]+(b-a[k])*(i-k)}
 function armed(n,move,i){
  palette(n);let a=move==='attack'?0:move[0]==='A'?+move[1]:move==='cast'?7:-1,cast=a===7,jump=move==='jump',run=move==='run',idle=move==='idle',v=i*T/8,q=sin(v),k=cos(v),sway=run?sin(v*2):q;
- let w=a<0?0:[0,-.55,-1,1,.92,.55,.22,.06][i],
- power=max(0,w),rise=max(0,-w),z=jump?[6,-2,-8,-6,-3,0,7,3][i]:run?abs(q)*4-5:idle?sway*1.7:rise*4+power*1.5,off=run?3:jump?2:w*4,
- tilt=run?13:jump?[12,6,-3,-5,5,14,16,8][i]:idle?q:10*w,
+ let w=a<0?0:at([0,-.55,-1,1,.92,.55,.22,.06],i),
+ power=max(0,w),rise=max(0,-w),z=jump?at([6,-2,-8,-6,-3,0,7,3],i):run?abs(q)*4-5:idle?sway*1.7:rise*4+power*1.5,off=run?3:jump?2:w*4,
+ tilt=run?13:jump?at([12,6,-3,-5,5,14,16,8],i):idle?q:10*w,
  X=26,Y=-42+q*2,B=-29,F=-33-q*3,angle=-16+q*3,blade=ci===0,gun=ci===3,nin=ci===4,bow=ci===5;
  if(run){X=20+k*10;Y=-38-abs(q)*8;B=-19-k*15;F=-31+q*8;angle=9+q*8}
  if(jump){X=23;Y=-41+z*.89;B=-26;F=-45-z;angle=-25+z*3}
  if(a>=0){
  let d=a%3,arc=sin(v+pi/5)
  X=25+power*(7-d*2)-rise*(d+3);Y=-44+(d-1)*power*15-rise*8;B=-24-10*w;F=-35-12*power+arc*7;
- angle=([[-17,-41,-76,-5,14,22,1,-11],[-18,-50,-82,-10,12,4,-9,-14],[-18,20,35,-20,-64,-51,-30,-19],[-14,-41,-69,4,-33,4,-22,-19],[-15,6,32,0,-29,-41,-33,-19],[-16,-38,-70,-68,-14,-1,-9,-16],[-14,-37,-52,-3,-6,-8,-10,-14],[-18,-34,-51,-73,-80,-52,-28,-16]])[a][i];
+ angle=at([[-17,-41,-76,-5,14,22,1,-11],[-18,-50,-82,-10,12,4,-9,-14],[-18,20,35,-20,-64,-51,-30,-19],[-14,-41,-69,4,-33,4,-22,-19],[-15,6,32,0,-29,-41,-33,-19],[-16,-38,-70,-68,-14,-1,-9,-16],[-14,-37,-52,-3,-6,-8,-10,-14],[-18,-34,-51,-73,-80,-52,-28,-16]][a],i);
  if(cast){X=24;Y=-50-16*power;B=-32;F=-44-14*power;tilt=-6*w}
  if(ci===1){angle=angle*.9+22;Y-=power*7;tilt=w*5}
- if(ci===2){angle=([4,5,-10,9,12,6,5,4][i])+(a%3-1)*w*10;Y=-53-11*rise-(a===1?5*power:0);X=39+4*power;angle+=11;tilt=w*(a===3?13:6)}
+ if(ci===2){angle=(at([4,5,-10,9,12,6,5,4],i))+(a%3-1)*w*10;Y=-53-11*rise-(a===1?5*power:0);X=39+4*power;angle+=11;tilt=w*(a===3?13:6)}
  if(nin){B=-33+power*35;F=-32+power*9;tilt=13+10*w}
  if(bow){Y=-46-power*(a%2?7:13);X=25-(a>1?7:2)*power;angle=angle*.45+1;F=-29-18*power;tilt=(a%3-1)*w*9}
  }
  if(ci===2&&a<0){X=38;Y=-52;angle=14+q*3}
  if(ci===1){X+=7;Y+=1;if(a<0)angle+=32}
  if(nin&&a<0){angle=23+q*6;B-=6}
- if(bow&&a<0){X+=7;Y+=6}if(gun){angle=run?10+q*6:jump?-18+z:a>=0?[-2,-3,-1,0,-15,-7,-2,-2][i]+[0,0,2,17,-22,-7,1,-20][a]*power:4+q*2;X=5+(run?2:0)-(i===4?power*9:power*2);Y=-37-(run?3:0)-rise*5;B=X+21*cos(angle*rad);F=Y+21*sin(angle*rad)+4;tilt=run?11:jump?3:-power*(4+a)*1.5}
- if(a>0&&a<7){let vv=[0,1,-1,2,-2,3,-3][a];off+=power*vv;tilt+=vv*power*1.5;z+=power*vv;B+=vv*power*2;F-=vv*power*2; if(!gun&&ci!==2)Y+=vv*rise*2} if(ci===1&&a>=0) {X+=power*5; Y+=power*6} if(ci===2&&a>=0)angle-=power*5; if(blade&&a===6){angle=[-16,-38,-73,-9,0,-4,-6,-12][i];Y+=power*9}let body='',rear='',limbs='',front='',s=run?1:jump?.7:power*.6,legs=[]
+ if(bow&&a<0){X+=7;Y+=6}if(gun){angle=run?10+q*6:jump?-18+z:a>=0?at([-2,-3,-1,0,-15,-7,-2,-2],i)+[0,0,2,17,-22,-7,1,-20][a]*power:4+q*2;X=5+(run?2:0)-((i|0)===4?power*9:power*2);Y=-37-(run?3:0)-rise*5;B=X+21*cos(angle*rad);F=Y+21*sin(angle*rad)+4;tilt=run?11:jump?3:-power*(4+a)*1.5}
+ if(a>0&&a<7){let vv=[0,1,-1,2,-2,3,-3][a];off+=power*vv;tilt+=vv*power*1.5;z+=power*vv;B+=vv*power*2;F-=vv*power*2; if(!gun&&ci!==2)Y+=vv*rise*2} if(ci===1&&a>=0) {X+=power*5; Y+=power*6} if(ci===2&&a>=0)angle-=power*5; if(blade&&a===6){angle=at([-16,-38,-73,-9,0,-4,-6,-12],i);Y+=power*9}let body='',rear='',limbs='',front='',s=run?1:jump?.7:power*.6,legs=[]
  for(let l of [-1,1]){
  let lx=l*14,ly=0,rot=0,knee=lx+3;
  if(run){let phase=v+(l<0?pi:0);lx=cos(phase)*23;ly=-max(0,-sin(phase))*19;rot=sin(phase)<0?max(0,10-lx)*1.5:-lx*.38;knee=lx*.5+max(0,-sin(phase))*24+6; if(ly===0)ly=-abs(rot)*.145}
- if(jump){let t=[0,.4,.85,1,.75,.4,0,0][i];ly=-t*(l<0?10:14);lx+=l*8*t;rot=(l<0?39:-16)*t;knee=lx+16*t}
+ if(jump){let t=at([0,.4,.85,1,.75,.4,0,0],i);ly=-t*(l<0?10:14);lx+=l*8*t;rot=(l<0?39:-16)*t;knee=lx+16*t}
  if(a>=0){lx+=l*(power*(a%2?10:6)+rise*2);knee=lx+power*10}
  legs.push(boot(l*8+off,-24+z,lx,ly,knee,rot,l<0))
  }
@@ -153,7 +155,7 @@ function armed(n,move,i){
  let held=g(X,Y,weapon(q,s),angle,blade?.94:1)
  let chest=g(0,-29, g(0,29,torso(q,s)),tilt);
  body=scarf+legs.join('')+g(off,z,chest+(gun?'':aft)+arm2);
- body+=g(hx,hy,head(q,s,((idle&&i===6)||(jump&&i===6)||(gun&&power===1)),a>=0&&i>=2&&i<=5),tilt*.52+q*1.5)
+ body+=g(hx,hy,head(q,s,((idle&&(i|0)===6)||(jump&&(i|0)===6)||(gun&&power>.9)),a>=0&&i>=2&&i<=5),tilt*.52+q*1.5)
  if(gun||nin)body+=g(off,z,p('M-17 -57Q-5 -53 14 -56L16 -48Q0 -42 -17 -49Z',R,ink,2)+p('M-11 -52L6 -49L13 -52',null,'#ff8580',1.6))
  return g(96,166,body+g(off,z,(gun?aft:'')+held+hand(X,Y)))
 }
@@ -213,16 +215,16 @@ function art(n,m,i){
  if(m==='attack'||m==='cast'||m.startsWith('A'))return armed(n,m,i)
  let face=m==='expressions',e=face?i:0,q=sin(i*pi/4),k=cos(i*pi/4),h=0,y=-32,bend=0,neck=0,bob=q*1.7,run=m==='run',walk=m==='walk',climb=m==='climb',back=m==='backRun'||climb,air=m==='jump',gesture=m==='gesture',swing=0
  let far=[20,-49,27,-35],near=[-24,-43,-24,-30],l=[-13,-17,-16,0,0],r=[17,-19,16,0,0],rear=false,open=false
- let w=[0,.15,.72,1,.95,.56,.25,0][i%8],v=[0,.52,1,.14,0,0,0,0][i%8],pr=[0,.22,.47,.71,.91,1,1,1][i%8]
+ let w=at([0,.15,.72,1,.95,.56,.25,0],i),v=at([0,.52,1,.14,0,0,0,0],i),pr=at([0,.22,.47,.71,.91,1,1,1],i)
  if(m==='prone'||m==='rise'||m==='fall'){
- let u=m==='prone'?1:m==='rise'?[1,1,.8,.57,.36,.18,.06,0][i]:pr
+ let u=m==='prone'?1:m==='rise'?at([1,1,.8,.57,.36,.18,.06,0],i):pr
  h=4*u;y+=u*14;bend=80*u;neck=-64*u;bob=q;near=[2+10*u,-42+26*u,-22+46*u,-33+27*u];far=[22+20*u,-43+23*u,28+44*u,-34+26*u]
  l=[-15-22*u,-17+7*u,-16-43*u,-10*u,-75*u];r=[17-37*u,-18+5*u,16-64*u,-17*u,-60*u];e=u>.55?6:11
  if(m==='rise'&&i===7)e=0
  }
  if(m==='sit'){h=-5;y=-14;bob=q;neck=5;r=[18,-11,42,-4,-36];l=[4,-16,20,-5,-29];near=[-23,-26,-31,-8];far=[22,-26,27,-13]}
  if(m==='crouch'){h=-3;y=-21+q;bend=28;neck=4;far=[28,-27,35,-10];near=[-13,-21,2,-10];r=[24,-24,24,0,0];l=[-23,-12,-32,0,0];e=13}
- if(gesture){let u=[0,.4,.84,1,1,1,.78,.12][i];far=[26,-48,31+16*u,-34-25*u];near=[-22,-38,-20+20*u,-32-12*u];open=true;bend=7*u;e=u>.6?2:0}
+ if(gesture){let u=at([0,.4,.84,1,1,1,.78,.12],i);far=[26,-48,31+16*u,-34-25*u];near=[-22,-38,-20+20*u,-32-12*u];open=true;bend=7*u;e=u>.6?2:0}
  if(m==='guard'){let u=.91+q*.06;h=1;y+=5;bend=10;far=[23,-43,34,-58*u];near=[-13,-36,5,-55*u];l=[-20,-20,-28,0,0];r=[25,-20,24,0,0];e=13}
  if(run||walk||m==='backRun'){
  const fast=!walk,reach=fast?29:17;h=fast?4:0;y=-32-(fast?6:2)*abs(k);bend=back?0:fast?22:6;neck=fast?-4:0;swing=fast?1:.32;bob=sin(i*pi/2)*1.4
@@ -233,11 +235,11 @@ function art(n,m,i){
  else{let sn=fast?1:.66;near=[-8-21*k*sn,-37-abs(k)*9,5-31*k*sn,-32+15*k*sn-(fast?9:0)];far=[15+18*k*sn,-40-abs(k)*5,20+21*k*sn,-33-14*k*sn-(fast?6:0)]}
  }
  if(climb){h=q*4;bob=2*k;far=[34,-69-11*q,38,-78-17*q];near=[-35,-69+11*q,-38,-78+17*q];l=[-20,-25-11*q,-14,-12-11*q,0];r=[20,-25+11*q,14,-12+11*q,0]}
- if(air){let t=[0,.45,.93,1,1,.72,.23,0][i];y+=i===0||i===6?8:-7*t;bend=13-14*t;bob=0;neck=[4,-5,-6,-3,0,6,10,1][i];swing=.8*t
- far=[24,-49,26+13*t,-33-33*t];near=[-26,-39,-24-17*t,-31-16*t];r=[15+13*t,-16-20*t,15+16*t,-24*t,-28*t];l=[-16+8*t,-17-6*t,-16-14*t,-16*t,62*t];e=i===3?1:i===6?11:0}
+ if(air){let t=at([0,.45,.93,1,1,.72,.23,0],i);y+=at([8,-3,-6.5,-7,-7,-5,6,2],i);bend=13-14*t;bob=0;neck=at([4,-5,-6,-3,0,6,10,1],i);swing=.8*t
+ far=[24,-49,26+13*t,-33-33*t];near=[-26,-39,-24-17*t,-31-16*t];r=[15+13*t,-16-20*t,15+16*t,-24*t,-28*t];l=[-16+8*t,-17-6*t,-16-14*t,-16*t,62*t];e=(i|0)===3?1:(i|0)===6?11:0}
  if(['jab','cross','uppercut','kick','airKick','spin'].includes(m)){
  let j=m==='jab',upper=m==='uppercut',kick=['kick','airKick','spin'].includes(m),leap=m==='airKick',spin=m==='spin'
- if(spin){w=[0,.16,.49,.78,1,.79,.31,0][i];back=i===2||i===3;rear=i===2}
+ if(spin){w=at([0,.16,.49,.78,1,.79,.31,0],i);back=i===2||i===3;rear=i===2}
  h=(j?11:15)*w-6*v;y+=v*5+(kick?-4:4)*w;bob=0;bend=(kick?-15:upper?12:26)*w-10*v;neck=(kick?14:-6)*w;swing=w;e=w>.44?3:13
  l=[-19+9*w,-18-4*w,-21-10*w,-3*w,10*w];r=[21+13*w,-19-7*w,21+9*w,0,0]
  near=[-18-7*w,-43,5-17*w,-56+15*w];far=[19,-42,26,-55]
@@ -253,7 +255,7 @@ function art(n,m,i){
  if(spin&&i===2){r=[19,-23,25,-23,23];l=[-22,-18,-21,-1,0]}
  }
  }
- if(m==='hit'){let u=[0,.71,1,.8,.64,.32,.15,0][i];h=-12*u;bend=-19*u;neck=-6*u;far=[17,-44,35,-44-13*u];near=[-19,-44,-30,-32-8*u];e=u>.4?11:0;r[2]+=12*u}
+ if(m==='hit'){let u=at([0,.71,1,.8,.64,.32,.15,0],i);h=-12*u;bend=-19*u;neck=-6*u;far=[17,-44,35,-44-13*u];near=[-19,-44,-30,-32-8*u];e=u>.4?11:0;r[2]+=12*u}
  const lying=['prone','rise','fall'].includes(m),sitting=m==='sit'
  let topX=h+sin(bend*rad)*31,topY=y-30*cos(bend*rad)+bob
  let hx=h+sin(bend*rad)*54,hy=y-57*cos(bend*rad)+bob
@@ -262,7 +264,7 @@ function art(n,m,i){
  let limbs=boot2(h-6,y,...l,true,back)+boot2(h+7,y,...r,false)
  let form=g(h,y,g(0,30,torso(q,swing,lying||sitting)),bend,1,lying?.82:1)
  if(back)form+=g(h,y-10,p('M-14 -16H14L13 9H-13Z',D,ink)+gem(0,-5,8,R))
- let headArt=g(hx,hy,back?backhead(q):head(q,lying?1:swing,(m==='idle'&&i===6)||m==='prone',false,e),bend*.62+neck+q*1.6,lying?.89:1)
+ let headArt=g(hx,hy,back?backhead(q):head(q,lying?1:swing,(m==='idle'&&(i|0)===6)||m==='prone',false,e),bend*.62+neck+q*1.6,lying?.89:1)
  let scarf=(ci===3||ci===4)&&!lying?g(topX,topY,p('M0 -3Q-22 -14 -56 -6Q-64 -2 -56 4Q-52 6 -46 6Q-54 12 -50 17Q-28 16 0 6Z',R,ink)+star(-33,6,5,gold),q*8+swing*7):''
  let cloth=ci===3||ci===4?g(topX,topY+4,p('M-17 0Q2 6 16 -3V6Q6 13 -16 8Z',R,ink,1.6),bend*.45):''
  let body=scarf+b+limbs+form+headArt+cloth+a
@@ -272,4 +274,4 @@ function art(n,m,i){
  if(lying||sitting)body=limbs+form+headArt+b+a
  return g(96,166,body,0,rear?-1:1,1)
 }
-module.exports={unify,mix,dark,tube,art,svg,p,o,g,line,op,star,gem,seq,flower,ink,gold,pale,white,milk}
+module.exports={at,unify,mix,dark,tube,art,svg,p,o,g,line,op,star,gem,seq,flower,ink,gold,pale,white,milk}

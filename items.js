@@ -57,7 +57,7 @@ function useItem(id) {
   if (hp) say(p.x - 30, p.y - 150, '+' + Math.round(hp), '#7dff9a');
   if (sp) say(p.x + 30, p.y - 190, '+' + Math.round(sp) + ' SP', '#8fd0ff');
   if (--p.bag[i].n <= 0) p.bag[i] = null;
-  beep(760, 0.15, 'triangle');
+  sfx('drink');
   return dirty();
 }
 
@@ -67,7 +67,7 @@ function equip(i) {
   if (it.job && it.job !== p.hero.id) { toast('อาวุธนี้ใช้กับอาชีพอื่น'); return false; }
   if (p.lv < TIER_LV[it.tier]) { toast(`ต้องเลเวล ${TIER_LV[it.tier]} ขึ้นไป`); return false; }
   p.bag[i] = p.eq[it.slot] || null; p.eq[it.slot] = it;
-  clampVitals(); beep(520, 0.12, 'triangle');
+  clampVitals(); sfx('equip');
   return dirty();
 }
 function unequip(slot) {
@@ -100,7 +100,7 @@ function learn(key) {
   p.sk[key] = lv + 1; p.pts--;
   // สกิลใหม่ใส่ปุ่มลัดที่ว่างให้เลย
   if (!lv && s.kind !== 'pas' && !p.hot.some(h => h && h.skill === key)) { const i = p.hot.lastIndexOf(null); if (i >= 0) p.hot[i] = { skill: key }; }
-  beep(880, 0.2, 'triangle');
+  sfx('learn');
   return dirty();
 }
 function useHot(i) {
@@ -127,6 +127,7 @@ function dropLoot(m) {
     if (R() < 0.14) out.push(makeGear(Math.max(0, stage - (R() < 0.3 ? 1 : 0))));
     if (R() < 0.01) out.push({ id: 'elix', n: 1 });
   }
+  if (out.length) sfx('drop');
   out.forEach((item, i) => drops.push({ item, x: m.x, y: m.y - 40, vx: (i - (out.length - 1) / 2) * 90 + (R() - 0.5) * 30, vy: -420 - R() * 120, floor: m.y, area: m.area, age: 0 }));
 }
 function updateDrops(dt) {
@@ -139,7 +140,7 @@ function updateDrops(dt) {
     }
     if (d.age > 0.5 && p.hp > 0 && Math.abs(d.x - p.x) < 55 && Math.abs(d.y - p.y) < 70) {
       if (addItem(d.item) === false) { if (!(p.fullT > 0)) { toast('กระเป๋าเต็ม'); p.fullT = 2; } continue; }
-      d.got = true; beep(980, 0.1, 'triangle', 0.03);
+      d.got = true; sfx(d.item.slot && d.item.rar > 1 ? 'rare' : 'pick');
       toast(`ได้รับ ${itemName(d.item)}${d.item.n > 1 ? ' ×' + d.item.n : ''}`, d.item.slot ? RARITY[d.item.rar].color : null);
     }
   }

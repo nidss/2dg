@@ -11,7 +11,7 @@ src, dst = Path(sys.argv[1]), Path(__file__).resolve().parents[2] / 'assets'
 def conv(f):
     o = (dst / f.relative_to(src)).with_suffix('.webp')
     o.parent.mkdir(parents=True, exist_ok=True)
-    Image.open(f).save(o, quality=88, method=4)
+    Image.open(f).save(o, quality=80, alpha_quality=90, method=6)
 
 if __name__ == '__main__':
     with ProcessPoolExecutor() as ex:

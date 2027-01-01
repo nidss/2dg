@@ -13,12 +13,16 @@ HERO = 'idle run jump fall jab cross uppercut kick airKick attack hit prone clim
 def hero_keys(h):
     return [k for k in HERO if k != 'cast' or h == 'lotus']
 
+# จำนวนเฟรมย่อยต่อเฟรม ต้องตรงกับ tools/art/render.js
+def sub(k):
+    return 3 if k in ('idle', 'run', 'climb', 'move') else 2
+
 def clips(items, keys):
     out = {}
     for c in items:
         if keys and c['key'] not in keys:
             continue
-        out[c['key']] = {'n': c['count'], 'fps': c['fps'], 'name': c.get('name', '')}
+        out[c['key']] = {'n': c['count'], 'fps': c['fps'], 's': sub(c['key']), 'name': c.get('name', '')}
     return out
 
 data = {'heroes': [], 'monsters': []}
