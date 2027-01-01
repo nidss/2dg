@@ -45,6 +45,10 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 .eqcol{width:10.6em}.eq{display:grid;grid-template-columns:repeat(3,3.3em);gap:.3em}
 #win .eq .cell,#win .grid .cell{width:3.3em;height:3.3em}
 .grid{display:grid;grid-template-columns:repeat(6,3.3em);gap:.3em}
+.bagtabs{display:flex;gap:.25em;width:21.3em}
+.btn.mini{flex:auto;padding:.15em .2em;font-size:.72em!important;border-color:#b9a9c9;background:#f3e8dc;white-space:nowrap}
+.btn.mini small{margin-left:.25em;font-size:.8em;opacity:.65}
+.btn.mini.on{border-color:#3b2040;background:linear-gradient(#a591ef,#7a62cf);color:#fff!important}
 .stats{background:#f3e8dc;border-radius:.8em;padding:.35em .7em;font-size:.8em;line-height:1.55}
 .stats div{display:flex;justify-content:space-between}
 .stats em{font-style:normal}.up{color:#2f9a50}.dn{color:#d8324f}

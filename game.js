@@ -141,7 +141,7 @@ function newPlayer(hero) {
   const p = { hero, lv: 1, xp: 0, pts: 1, bag, eq: {}, sk: { A1: 1 }, hot: [{ item: 'hp1' }, { item: 'sp1' }, null, null, null, null, null, { skill: 'A1' }] };
   if (sv) for (const k of ['lv', 'xp', 'pts', 'bag', 'eq', 'sk', 'hot']) if (sv[k] !== undefined) p[k] = sv[k];
   return Object.assign(p, { x: 120, y: FLOOR, vx: 0, vy: 0, dir: 1, hp: 1, sp: 1, ground: true, clip: 'idle', t: 0, action: null, skill: null,
-    hitDone: new Set(), combo: 0, comboT: 0, inv: 0, drop: 0, rope: null, ropeCool: 0, buffs: [], cd: {}, potCd: 0, dash: null });
+    hitDone: new Set(), chain: 0, chainT: 0, fin: false, combo: { n: 0, t: 0, pop: 0 }, inv: 0, drop: 0, rope: null, ropeCool: 0, buffs: [], cd: {}, potCd: 0, dash: null });
 }
 
 // area = ช่วงที่มอนสเตอร์ตัวนั้นเดินได้ (บนชานหรือบนพื้น)
@@ -192,7 +192,7 @@ function loadStage() {
     decos.push({ x, y: FLOOR, k, s: (k ? 1.7 : 2.3) + (i * 37 % 30) / 100 });
   }
   platforms.forEach((f, i) => { if (f.w > 300) decos.push({ x: f.x + f.w * (i % 2 ? 0.16 : 0.84), y: f.y, k: 1 + i % 2, s: 1.5 }); });
-  Object.assign(player, { x: 120, y: FLOOR, vx: 0, vy: 0, action: null, ground: true, inv: 1, rope: null, dash: null, skill: null });
+  Object.assign(player, { x: 120, y: FLOOR, vx: 0, vy: 0, action: null, ground: true, inv: 1, rope: null, dash: null, skill: null, buf: null, chain: 0, chainT: 0, combo: { n: 0, t: 0, pop: 0 } });
   const st = stats();
   player.hp = Math.min(st.hp, player.hp + st.hp * 0.4); player.sp = Math.min(st.sp, player.sp + st.sp * 0.4);
   moveCamera(1); prepare(); dirty();
@@ -236,6 +236,11 @@ const MOVES = {
   airKick:  { pct: 82,  reach: 95,  hit: 2, fps: 16 },
   attack:   { pct: 92,  reach: 130, hit: 3, fps: 18 },
 };
+// ท่าโจมตีธรรมดาต่อกัน 4 จังหวะ สลับปุ่มกลางคันได้ จังหวะที่ 4 คือท่าปิด แรงขึ้นและดันศัตรูไกลขึ้น
+const CHAIN = {
+  KeyJ: ['jab', 'cross', 'jab', 'uppercut'], KeyK: ['kick', 'kick', 'kick', 'airKick'], KeyL: ['attack', 'attack', 'attack', 'attack'],
+};
+const FINISH = 1.5, COMBO_TIME = 2.5;
 const CAST = { hit: 3, fps: 16 };
 const moveOf = p => p.skill ? CAST : MOVES[p.action];
 
@@ -243,6 +248,25 @@ function act(name) {
   const p = player;
   p.action = name; p.clip = name; p.t = 0; p.hitDone = new Set(); p.fired = false; p.swung = false; p.skill = null;
   if (name === 'attack') sfx('w_' + p.hero.id); else if (MOVES[name]) sfx(name.toLowerCase().includes('kick') ? 'kick' : 'punch');
+}
+
+function strike(key) {
+  const p = player, move = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+  p.buf = null; p.chain = p.chainT > 0 ? (p.chain + 1) % 4 : 0; p.chainT = 0.8;
+  if (move) p.dir = move;
+  act(key === 'KeyK' && !p.ground ? 'airKick' : CHAIN[key][p.chain]);
+  p.fin = p.chain === 3; if (p.fin) sfx('finish');
+  // ก้าวเข้าหาศัตรูตัวใกล้สุดด้านหน้าให้พอดีระยะ ไม่มีเป้าก็ก้าวนิดเดียว
+  const gap = Math.min(...mobs.filter(m => m.clip !== 'defeat' && Math.abs(m.y - p.y) < 80 && (m.x - p.x) * p.dir > 0).map(m => (m.x - p.x) * p.dir - 30 * m.scale));
+  p.lunge = gap < 240 ? Math.max(0, Math.min(620, (gap - 40) / 0.14)) : 110;
+}
+
+// นับคอมโบทุกครั้งที่ท่าธรรมดาโดนศัตรู
+const COMBO_RANK = [[100, 'เหนือฟ้า!', '#ff7ad9'], [50, 'ไร้เทียมทาน!', '#ff6a6a'], [25, 'สุดยอด!', '#ff9a3d'], [10, 'เยี่ยม!', '#ffdf5a'], [0, '', '#ffffff']];
+function countCombo() {
+  const c = player.combo; c.n++; c.t = COMBO_TIME; c.pop = 1;
+  const r = COMBO_RANK.find(r => r[0] === c.n);
+  if (r) { say(player.x, player.y - 210, r[1], r[2]); sfx('combo', 1, 0); }
 }
 
 function castSkill(key) {
@@ -299,11 +323,14 @@ function gainXp(n) {
   dirty();
 }
 
-function damageMob(m, pct, dir) {
+// basic = มาจากท่าธรรมดา (นับคอมโบ), fin = ท่าปิดของชุด สกิลไม่เพิ่มคอมโบแต่ต่อเวลาให้
+function damageMob(m, pct, dir, basic, fin) {
   if (m.clip === 'defeat') return;
+  if (basic) countCombo(); else if (player.combo.n) player.combo.t = COMBO_TIME;
+  if (fin) { pct *= FINISH; shake = Math.max(shake, 0.14); }
   const st = stats(), crit = Math.random() * 100 < st.crit;
   const dmg = Math.max(1, Math.round(st.atk * pct / 100 * (0.9 + Math.random() * 0.2) * (crit ? 1.6 : 1)));
-  m.hp -= dmg; m.kb = m.pull ? -dir * 900 : dir * (m.boss ? 60 : 220); m.pull = 0; if (crit || m.boss) shake = Math.max(shake, 0.14);
+  m.hp -= dmg; m.kb = m.pull ? -dir * 900 : dir * (m.boss ? 60 : fin ? 330 : basic ? 130 : 220); m.pull = 0; if (crit || m.boss) shake = Math.max(shake, 0.14);
   say(m.x + (Math.random() - 0.5) * 30, m.y - 115 * m.scale - Math.random() * 30, dmg, crit ? '#ff9a3d' : '#ffe066');
   texts[texts.length - 1].big = crit;
   sfx(crit ? 'crit' : 'hit');
@@ -344,18 +371,23 @@ function climb(p, way, move, dt) {
 
 function updatePlayer(dt) {
   const p = player, c = p.hero.clips, st = stats();
-  p.t += dt; p.inv -= dt; p.comboT -= dt; p.drop -= dt;
+  p.t += dt; p.inv -= dt; p.chainT -= dt; p.drop -= dt;
+  p.combo.t -= dt; p.combo.pop = Math.max(0, p.combo.pop - dt * 5); if (p.combo.t <= 0) p.combo.n = 0;
   if (p.hp > 0) p.sp = Math.min(st.sp, p.sp + st.regen * dt);
   p.potCd = Math.max(0, p.potCd - dt); p.fullT = (p.fullT || 0) - dt;
   for (const k in p.cd) p.cd[k] = Math.max(0, p.cd[k] - dt);
   for (const b of p.buffs) b.t -= dt;
   if (p.buffs.some(b => b.t <= 0)) { p.buffs = p.buffs.filter(b => b.t > 0); clampVitals(); ui.stale = true; }
-  HOT_KEYS.forEach((k, i) => { if (pressed[k]) { if (p.action && p.hot[i] && p.hot[i].skill) p.buf = { k, i, t: 0.25 }; else useHot(i); } });
+  HOT_KEYS.forEach((k, i) => { if (pressed[k]) { if (p.action && p.hot[i] && p.hot[i].skill) p.buf = { k, i, t: 0.45 }; else useHot(i); } });
   // จำปุ่มที่กดระหว่างติดท่าไว้สั้น ๆ แล้วออกท่าให้ทันทีที่ว่าง คอมโบจึงต่อเนื่อง
   for (const k of ['KeyJ', 'KeyK', 'KeyL', 'Space']) if (pressed[k]) p.buf = { k, t: 0.25 };
   if (p.buf && (p.buf.t -= dt) <= 0) p.buf = null;
-  const want = k => pressed[k] || (p.buf && p.buf.k === k);
+  // J K L กดค้างได้ ตีต่อเนื่องเอง
+  const want = k => pressed[k] || (p.buf && p.buf.k === k) || (k !== 'Space' && keys[k]);
   p.air = p.ground ? 0 : (p.air || 0) + dt;
+  // ท่าธรรมดาที่ปล่อยดาเมจไปแล้วตัดเข้าท่าถัดไปหรือสกิลได้เลย ไม่ต้องรอจบท่า
+  const mvNow = !p.skill && MOVES[p.action];
+  if (mvNow && p.t * mvNow.fps >= mvNow.hit + 3 && ((p.buf && p.buf.k !== 'Space') || ['KeyJ', 'KeyK', 'KeyL'].some(want))) p.action = null;
   const dead = p.hp <= 0, busy = dead || p.action === 'hit';
   const move = busy ? 0 : (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
 
@@ -369,12 +401,10 @@ function updatePlayer(dt) {
 
   if (!busy && !p.action) {
     if (p.buf && p.buf.i !== undefined) { const i = p.buf.i; p.buf = null; useHot(i); }
-    else if (want('KeyJ')) {
-      p.buf = null;
-      p.combo = p.comboT > 0 ? (p.combo + 1) % 3 : 0; p.comboT = 0.7;
-      act(['jab', 'cross', 'uppercut'][p.combo]);
-    } else if (want('KeyK')) { p.buf = null; act(p.ground ? 'kick' : 'airKick'); }
-    else if (want('KeyL')) { p.buf = null; act('attack'); }
+    else {
+      const k = (p.buf && CHAIN[p.buf.k] && p.buf.k) || ['KeyJ', 'KeyK', 'KeyL'].find(want); // ปุ่มที่เพิ่งกดมาก่อนปุ่มที่ค้าง
+      if (k) strike(k);
+    }
   }
   // กระโดดได้แม้เพิ่งเดินเลยขอบชานไปนิดเดียว
   if (!busy && want('Space') && (p.ground || (p.air < 0.09 && p.vy >= 0))) {
@@ -387,7 +417,9 @@ function updatePlayer(dt) {
   if (move && !p.action) p.dir = move;
   if (p.action !== 'hit') {
     // เร่งและเบรกสั้น ๆ แทนการเปลี่ยนความเร็วทันที
-    const goal = move * (p.action && p.ground ? 60 : 280 * (1 + st.spd / 100)), a = (Math.abs(p.vx) > 500 ? 9000 : p.ground ? 3000 : 2200) * dt;
+    // ก้าวตามเป้าเล็กน้อยทุกจังหวะ ศัตรูที่ถูกดันจะได้ไม่หลุดระยะ
+    const lunge = p.ground && !p.skill && MOVES[p.action] && p.t < 0.14 && !(p.action === 'attack' && RANGED[p.hero.id]);
+    const goal = lunge ? p.dir * p.lunge : move * (p.action && p.ground ? 60 : 280 * (1 + st.spd / 100)), a = (lunge || Math.abs(p.vx) > 500 ? 9000 : p.ground ? 3000 : 2200) * dt;
     p.vx += Math.max(-a, Math.min(a, goal - p.vx));
   }
   if (p.dash) { p.vx = p.dash.v; p.vy = Math.min(0, p.vy) * 0.5; if ((p.dash.t -= dt) <= 0) p.dash = null; }
@@ -409,16 +441,16 @@ function updatePlayer(dt) {
     if (mv && frame >= mv.hit - 1 && !p.swung) {
       p.swung = true;
       const gun = p.action === 'attack' && RANGED[p.hero.id];
-      if (!gun && !p.skill) slashes.push({ kind: p.action, dir: p.dir, life: 0.22, max: 0.22 });
+      if (!gun && !p.skill) slashes.push({ kind: p.action, dir: p.dir, life: 0.22, max: 0.22, flip: p.chain % 2 === 1 && !p.fin, fin: p.fin });
     }
     if (p.skill) { if (frame >= mv.hit && !p.fired) { p.fired = true; releaseSkill(p, p.skill); } }
     else if (mv && frame >= mv.hit && frame <= mv.hit + 2) {
       if (p.action === 'attack' && RANGED[p.hero.id]) {
-        if (!p.fired) { p.fired = true; shots.push({ x: p.x + p.dir * 60, y: p.y - 60, dir: p.dir, vy: 0, life: 0.6, color: RANGED[p.hero.id], pct: 74, size: 1 }); }
+        if (!p.fired) { p.fired = true; shots.push({ x: p.x + p.dir * 60, y: p.y - 60, dir: p.dir, vy: 0, life: 0.6, color: RANGED[p.hero.id], pct: 74, size: p.fin ? 1.9 : 1, basic: true, fin: p.fin }); }
       } else {
         for (const m of mobs) {
           const dx = (m.x - p.x) * p.dir, dy = Math.abs((m.y - 50 * m.scale) - (p.y - 60));
-          if (!p.hitDone.has(m) && dx > -20 && dx < mv.reach + 30 * m.scale && dy < 90) { p.hitDone.add(m); damageMob(m, mv.pct, Math.sign(m.x - p.x) || p.dir); }
+          if (!p.hitDone.has(m) && dx > -20 && dx < mv.reach + (p.fin ? 25 : 0) + 30 * m.scale && dy < 90) { p.hitDone.add(m); damageMob(m, mv.pct, Math.sign(m.x - p.x) || p.dir, true, p.fin); }
         }
       }
     }
@@ -505,7 +537,7 @@ function update(dt) {
     for (const m of [...mobs]) {
       if (m.clip === 'defeat' || (s.seen && s.seen.has(m))) continue;
       if (Math.abs(m.x - s.x) > 45 * m.scale + 8 * s.size || Math.abs(m.y - 50 * m.scale - s.y) > 60 * m.scale + 10 * s.size) continue;
-      damageMob(m, s.pct, s.dir);
+      damageMob(m, s.pct, s.dir, s.basic, s.fin);
       if (s.pierce) s.seen.add(m); else { s.life = 0; break; }
     }
   }
@@ -610,8 +642,8 @@ function petals() {
 // รอยฟันรูปจันทร์เสี้ยว เกาะตามตัวละคร
 function slash(s, p) {
   const k = 1 - s.life / s.max, big = s.kind === 'attack', kick = s.kind === 'kick' || s.kind === 'airKick';
-  const R = big ? 82 : kick ? 64 : 40, up = s.kind === 'uppercut';
-  ctx.save(); ctx.translate(p.x + s.dir * (big ? 22 : 30), p.y - (up ? 72 : 48)); ctx.scale(s.dir, 1);
+  const R = (big ? 82 : kick ? 64 : 40) * (s.fin ? 1.45 : 1), up = s.kind === 'uppercut';
+  ctx.save(); ctx.translate(p.x + s.dir * (big ? 22 : 30), p.y - (up ? 72 : 48)); ctx.scale(s.dir, s.flip ? -1 : 1);
   ctx.rotate((up ? -1.3 : -0.5) + k * 0.9); ctx.globalAlpha = 1 - k * k;
   const g = ctx.createRadialGradient(0, 0, R * 0.45, 0, 0, R);
   g.addColorStop(0, '#fff0'); const tint = p.eq.weapon && p.eq.weapon.rar ? RARITY[p.eq.weapon.rar].color : p.hero.color; // อาวุธหายากเปลี่ยนสีรอยฟัน
@@ -799,15 +831,26 @@ function drawHud() {
   });
   }), 0, 0, 420, 84);
   minimap(pill, dark);
+  drawCombo();
   const boss = mobs.find(m => m.boss);
   if (boss && p.x > ARENA - 200) { text(boss.def.name, W / 2, 28, 17, '#ffe9a8'); bar(W / 2 - 180, 37, 360, boss.hp, boss.max, '#ff9aa4', '#d8324f', 12); }
   if (stage === 0 && p.x < 900) {
     text('←→ วิ่ง   Space กระโดด   ↑↓ ปีนเชือก   ↓+Space ลงจากชาน', W / 2, 100, 15);
-    text('J หมัด   K เตะ   L อาวุธ   1-4 Q E R U ปุ่มลัด   I กระเป๋า   O สกิล', W / 2, 122, 15);
+    text('J หมัด   K เตะ   L อาวุธ (กดค้างได้)   1-4 Q E R U ปุ่มลัด   I กระเป๋า   O สกิล', W / 2, 122, 15);
   }
 }
 
 // แผนที่ย่อ: ชาน เชือก มอนสเตอร์ บอส ประตู และตัวผู้เล่น
+// ตัวนับคอมโบ เด้งทุกครั้งที่โดน สีเปลี่ยนตามจำนวน แถบล่างคือเวลาที่เหลือก่อนขาดช่วง
+function drawCombo() {
+  const c = player.combo; if (c.n < 2) return;
+  const col = COMBO_RANK.find(r => c.n >= r[0])[2], z = 1 + c.pop * 0.35;
+  ctx.save(); ctx.translate(W - 96, BOTTOM > 200 ? 196 : 176); // มือถือหลบปุ่มพัก ctx.globalAlpha = Math.min(1, c.t * 3);
+  ctx.save(); ctx.rotate(-0.07); ctx.scale(z, z); text(c.n + '', 0, 8, 50, col); ctx.restore();
+  text('คอมโบ', 0, 34, 19); bar(-44, 44, 88, c.t, COMBO_TIME, '#fff0a0', '#ffa94a', 6);
+  ctx.restore();
+}
+
 function minimap(pill, dark) {
   const w = 216, x = W - w - 10, y = 30, h = 54, sx = (w - 16) / LEVEL_W, sy = (h - 10) / (FLOOR - SKY + 40);
   const X = v => x + 8 + v * sx, Y = v => y + h - 6 - (FLOOR - v) * sy;

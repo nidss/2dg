@@ -120,13 +120,28 @@ $('win').addEventListener('dblclick', e => {
   ui.stale = true;
 });
 
+// แท็บย่อยในกระเป๋า แยกตามประเภทไอเทม
+const BAG_TABS = [
+  ['all', 'ทั้งหมด', () => true], ['weapon', 'อาวุธ', it => it.slot === 'weapon'],
+  ['armor', 'ชุดเกราะ', it => ['hat', 'armor', 'gloves', 'boots'].includes(it.slot)], ['ring', 'แหวน', it => it.slot === 'ring'], ['use', 'ยา', it => !it.slot],
+];
+ui.bagTab = 'all';
+
 function drawBag(body) {
   const p = player, s = stats(), left = el('div', 'col eqcol'), grid = el('div', 'grid'), info = el('div', 'col info');
   const eq = el('div', 'eq');
   for (const k in SLOTS) { const c = itemCell(p.eq[k], { eq: k }, { eq: k }); if (!p.eq[k]) c.innerHTML = `<small>${SLOTS[k]}</small>`; eq.append(c); }
   left.append(el('h3', '', 'สวมใส่'), eq, el('div', 'stats', `<div>เลเวล<span>${p.lv}</span></div><div>พลังโจมตี<span>${s.atk}</span></div><div>ป้องกัน<span>${s.def}</span></div><div>HP สูงสุด<span>${s.hp}</span></div><div>SP สูงสุด<span>${s.sp}</span></div><div>คริติคอล<span>${s.crit}%</span></div><div>ความเร็ว<span>+${s.spd}%</span></div>`));
-  p.bag.forEach((it, i) => grid.append(itemCell(it, { bag: i }, { bag: i })));
-  const mid = el('div', 'col'); mid.append(el('h3', '', `กระเป๋า ${p.bag.filter(Boolean).length}/${BAG_SIZE}`), grid);
+  const fits = BAG_TABS.find(t => t[0] === ui.bagTab)[2], tabs = el('div', 'bagtabs');
+  for (const [k, n, f] of BAG_TABS) {
+    const c = p.bag.filter(it => it && f(it)).length;
+    tabs.append(act_(`${n}<small>${c}</small>`, () => { ui.bagTab = k; if (ui.sel && ui.sel.bag !== undefined) ui.sel = null; }, 'mini' + (ui.bagTab === k ? ' on' : '')));
+  }
+  // แท็บย่อยโชว์ของที่ตรงประเภทก่อน ตามด้วยช่องว่างจริงของกระเป๋า
+  const order = [...p.bag.keys()].filter(i => ui.bagTab === 'all' || (p.bag[i] && fits(p.bag[i])));
+  if (ui.bagTab !== 'all') order.push(...[...p.bag.keys()].filter(i => !p.bag[i]));
+  for (const i of order) grid.append(itemCell(p.bag[i], { bag: i }, { bag: i }));
+  const mid = el('div', 'col'); mid.append(el('h3', '', `กระเป๋า ${p.bag.filter(Boolean).length}/${BAG_SIZE}`), tabs, grid);
   const q = ui.sel, it = q && (q.eq ? p.eq[q.eq] : p.bag[q.bag]);
   if (!it) info.append(el('p', 'hint', 'แตะไอเทมเพื่อดูรายละเอียด<br><br>แตะ 2 ครั้ง = ใช้หรือสวมใส่<br>ลากยาไปวางบนปุ่มลัดด้านล่างได้'));
   else {
