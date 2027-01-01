@@ -781,7 +781,14 @@ function drawLoad() {
   const k = load.done / load.total;
   ctx.fillStyle = vgrad(0, H, '#8fc7f5', '#c9a8f0'); ctx.fillRect(0, 0, W, H);
   for (let i = 0; i < 9; i++) { const x = (i * 173 + clock * (10 + i * 3)) % (W + 240) - 120, y = 60 + i * 53 % 420, r = 30 + i * 7 % 26; for (const [a, b, q] of [[-1, .2, .7], [0, 0, 1], [1, .25, .75]]) blob(x + a * r, y + b * r, r * q, r * q * .8, '#ffffff55'); }
-  text('หกวิถีผนึกฟ้า', W / 2, 220, 56, '#ffdf7a');
+  text('หกวิถีผนึกฟ้า', W / 2, 196, 56, '#ffdf7a');
+  // คำโปรยกวน ๆ เอียงโยกไปมา ส่วนเครื่องหมายคำถามเด้งดึ๋ง
+  ctx.save(); ctx.translate(W / 2, 246); ctx.rotate(-0.05 + Math.sin(clock * 3) * 0.035);
+  const pop = 1 + Math.abs(Math.sin(clock * 4)) * 0.06; ctx.scale(pop, pop);
+  text('ผนึกทำไมงง', -14, 8, 30, '#ff8fb0');
+  ctx.restore();
+  ctx.save(); ctx.translate(W / 2 + 90, 246 - Math.abs(Math.sin(clock * 5)) * 14); ctx.rotate(0.12 + Math.sin(clock * 6) * 0.25);
+  text('?', 0, 10, 42, '#8dffb0'); ctx.restore();
   bar(W / 2 - 210, 290, 420, k, 1, '#fff0a0', '#ffa94a', 22);
   text(`${Math.round(k * 100)}%`, W / 2, 307, 17);
   text(`กำลังโหลดภาพทั้งหมด ${load.done}/${load.total} ไฟล์`, W / 2, 352, 17);
