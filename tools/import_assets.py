@@ -7,7 +7,7 @@ from PIL import Image
 
 src, root = Path(sys.argv[1]), Path(__file__).resolve().parent.parent
 m = json.loads((src / 'manifest.json').read_text('utf-8-sig'))
-HERO = 'idle run jump fall jab cross uppercut kick airKick attack hit prone A1'.split()
+HERO = 'idle run jump fall jab cross uppercut kick airKick attack hit prone climb A1'.split()
 
 def clips(items, keys):
     out = {}

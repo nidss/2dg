@@ -15,7 +15,7 @@ const isHex=c=>/^#[0-9a-f]{6}$/i.test(c||''),dark=c=>mix(c,'#3a1740',.58),used=n
 function grad(c){if(!isHex(c)||flat.has(c.toLowerCase()))return c;used.add(c);return 'url(#g'+c.slice(1)+')'}
 function defs(){
  const gs=[...used].map(c=>'<linearGradient id="g'+c.slice(1)+'" x1=".3" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="'+mix(c,'#fff6dc',.24)+'"/><stop offset=".5" stop-color="'+c+'"/><stop offset="1" stop-color="'+(c===skin?'#ffc9a2':mix(c,'#8a3a86',.2))+'"/></linearGradient>').join('')
- return '<defs>'+gs+'<filter id="one" filterUnits="userSpaceOnUse" x="-60" y="-10" width="700" height="420" color-interpolation-filters="sRGB">'+
+ return '<defs>'+gs+'<filter id="one" filterUnits="userSpaceOnUse" x="-60" y="-60" width="1000" height="480" color-interpolation-filters="sRGB">'+
  '<feMorphology in="SourceAlpha" operator="dilate" radius="1.15" result="fat"/><feGaussianBlur in="fat" stdDeviation=".35" result="fat"/><feFlood flood-color="#3b2040"/><feComposite in2="fat" operator="in" result="line"/>'+
  '<feGaussianBlur in="SourceAlpha" stdDeviation="3.2" result="soft"/><feOffset in="soft" dx="-4" dy="-5" result="up"/><feComposite in="SourceAlpha" in2="up" operator="out" result="low"/><feFlood flood-color="#5b2a86" flood-opacity=".3"/><feComposite in2="low" operator="in" result="shade"/>'+
  '<feOffset in="soft" dx="3" dy="4" result="dn"/><feComposite in="SourceAlpha" in2="dn" operator="out" result="hi"/><feFlood flood-color="#fff8e0" flood-opacity=".38"/><feComposite in2="hi" operator="in" result="light"/>'+

@@ -38,15 +38,25 @@ function pebbles(n, x0, w, y0, h, c, seed) {
 function ground(r) {
   const c = R[r];
   // วาดซ้ำ 3 คาบ แล้วให้กรอบภาพตัดเหลือคาบกลาง รอยต่อจึงเนียน
-  return g(0, 0, p('M-50 22H530V140H-50Z', c.soil) + op(.35, p('M-50 84Q60 70 120 84T240 84T360 84T480 84T600 84V150H-50Z', mix(c.soil, '#3a1740', .5))) +
-    seq(3, k => g((k - 1) * 480, 0, pebbles(7, 0, 480, 54, 50, c.stone, 5))) + op(.28, p('M-120 30H600V46Q540 54 480 46T360 46T240 46T120 46T0 46T-120 46Z', '#3a1740')) +
+  return g(0, 0, p('M-50 22H530V260H-50Z', c.soil) + op(.35, p('M-240 84Q-180 72 -120 84T0 84T120 84T240 84T360 84T480 84T600 84V260H-240Z', mix(c.soil, '#3a1740', .5))) +
+    seq(3, k => g((k - 1) * 480, 0, pebbles(7, 0, 480, 54, 50, c.stone, 5) + pebbles(6, 0, 480, 130, 90, mix(c.stone, c.soil, .4), 17))) + op(.28, p('M-120 30H600V46Q540 54 480 46T360 46T240 46T120 46T0 46T-120 46Z', '#3a1740')) +
     turf(-480, 960, c.turf, 24));
 }
+// ชานลอยกว้าง w: ผิวบนเรียบ ใต้ชานเป็นก้อนหินมนต่อกัน ตื้นที่ปลายและลึกตรงกลาง
 function island(r, w) {
-  const c = R[r], a = 20, b = a + w, m = (a + b) / 2;
-  const d = `M${a + 2} ${TOP}Q${a - 2} ${TOP + 26} ${a + 24} ${TOP + 34}Q${a + 34} ${TOP + 58} ${m - 34} ${TOP + 56}Q${m - 16} ${TOP + 82} ${m + 8} ${TOP + 78}Q${m + 30} ${TOP + 76} ${m + 36} ${TOP + 56}Q${b - 30} ${TOP + 58} ${b - 24} ${TOP + 34}Q${b + 2} ${TOP + 26} ${b - 2} ${TOP}Z`;
-  const under = op(.4, p(`M${a + 24} ${TOP + 34}Q${a + 34} ${TOP + 58} ${m - 34} ${TOP + 56}Q${m - 16} ${TOP + 82} ${m + 8} ${TOP + 78}Q${m + 30} ${TOP + 76} ${m + 36} ${TOP + 56}Q${b - 30} ${TOP + 58} ${b - 24} ${TOP + 34}Q${m} ${TOP + 62} ${a + 24} ${TOP + 34}Z`, mix(c.soil, '#3a1740', .55)));
-  return unify(p(d, c.soil, ink, 2) + under + pebbles(4, a + 24, w - 48, TOP + 26, 14, c.stone, 9) + turf(a, b, c.turf, 11));
+  const c = R[r], a = 20, b = a + w, n = Math.max(3, Math.round(w / 85)), step = (w - 24) / n;
+  const depth = k => TOP + 30 + sin((k + .5) / n * PI) * 22 + rnd(k + n) * 16;
+  const bottom = lift => { let d = ''; for (let k = n - 1; k >= 0; k--) { const x = a + 12 + k * step, y = depth(k) - lift; d += `C${x + step} ${y + 8} ${x} ${y + 8} ${x} ${TOP + 24 - lift * .3}`; } return d; };
+  const body = `M${a + 2} ${TOP}Q${a - 2} ${TOP + 22} ${a + 12} ${TOP + 24}L${b - 12} ${TOP + 24}Q${b + 2} ${TOP + 22} ${b - 2} ${TOP}Z`;
+  const rocks = `M${a + 12} ${TOP + 18}H${b - 12}V${TOP + 24}${bottom(0)}Z`;
+  return unify(p(rocks, c.soil, ink, 2) + p(body, c.soil) + op(.35, p(`M${a + 14} ${TOP + 12}H${b - 14}V${TOP + 20}${bottom(16)}Z`, c.stone)) +
+    pebbles(Math.round(w / 60), a + 24, w - 48, TOP + 26, 8, c.stone, 9) + turf(a, b, c.turf, 11));
+}
+// เชือกปีน ต่อแนวตั้งได้ทุก 60 px มีปมไม้เป็นขั้น
+function rope(r) {
+  const c = mix(R[r].soil, '#ffe2a8', .55);
+  return unify(p('M14 -40Q18 -25 14 -10T14 20T14 50T14 80T14 110V120H20V110Q24 95 20 80T20 50T20 20T20 -10T20 -40Z', c, ink, 1.8) +
+    seq(4, i => g(17, -15 + i * 30, o(0, 0, 8, 5, mix(R[r].turf, '#8a5a48', .35), ink, 1.8) + o(-2, -1.5, 3, 1.4, white))));
 }
 
 // ---------- ของตกแต่ง จุดวางอยู่กึ่งกลางด้านล่างของภาพ ----------
@@ -76,8 +86,9 @@ const DECO = {
 };
 const out = [];
 for (const r of Object.keys(R)) {
-  out.push({ id: r + '/ground', w: 480, h: 120, draw: () => ground(r) });
-  out.push({ id: r + '/island', w: 250, h: 120, draw: () => island(r, 210) });
+  out.push({ id: r + '/ground', w: 480, h: 240, draw: () => ground(r) });
+  for (const w of [240, 480, 840]) out.push({ id: `${r}/island${w}`, w: w + 40, h: 110, draw: () => island(r, w) });
+  out.push({ id: r + '/rope', w: 34, h: 60, draw: () => rope(r) });
   DECO[r].forEach((fn, i) => out.push({ id: `${r}/deco${i}`, w: 160, h: 160, draw: () => unify(g(80, 152, fn())) }));
 }
 module.exports = out;

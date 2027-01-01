@@ -12,8 +12,8 @@
   canvas{width:100%;height:100%;display:block}
   #touch{position:absolute;inset:auto 0 0 0;display:none;justify-content:space-between;padding:8px;pointer-events:none}
   #touch div{display:flex;gap:6px;pointer-events:auto}
-  #touch button{width:min(11vw,56px);height:min(11vw,56px);border-radius:50%;border:3px solid #fffc;background:linear-gradient(#8f7be0cc,#5a3f9fcc);box-shadow:0 3px 0 #3b2040aa;color:#fff;font:500 17px Mitr,sans-serif;touch-action:none;user-select:none}
-  #pause{position:absolute;display:none;right:1.5%;top:11%;width:38px;height:38px;border-radius:50%;border:3px solid #fffc;background:#5a3f9fcc;color:#fff;font:500 13px Mitr,sans-serif;touch-action:none}
+  #touch button{width:min(10vw,50px);height:min(10vw,50px);border-radius:50%;border:3px solid #fffc;background:linear-gradient(#8f7be0cc,#5a3f9fcc);box-shadow:0 3px 0 #3b2040aa;color:#fff;font:500 17px Mitr,sans-serif;touch-action:none;user-select:none}
+  #pause{position:absolute;display:none;right:1.5%;top:19%;width:38px;height:38px;border-radius:50%;border:3px solid #fffc;background:#5a3f9fcc;color:#fff;font:500 13px Mitr,sans-serif;touch-action:none}
   @media (pointer:coarse){#touch{display:flex}#pause{display:block}}
 </style>
 </head>
@@ -22,7 +22,7 @@
   <canvas id="c" width="960" height="540"></canvas>
   <button id="pause" data-k="KeyP" aria-label="พักเกม">II</button>
   <div id="touch">
-    <div><button data-k="ArrowLeft">◀</button><button data-k="ArrowRight">▶</button><button data-k="ArrowDown">▼</button></div>
+    <div><button data-k="ArrowLeft">◀</button><button data-k="ArrowRight">▶</button><button data-k="ArrowUp">▲</button><button data-k="ArrowDown">▼</button></div>
     <div><button data-k="KeyU">U</button><button data-k="KeyL">L</button><button data-k="KeyK">K</button><button data-k="KeyJ">J</button><button data-k="Space">⤒</button></div>
   </div>
 </div>

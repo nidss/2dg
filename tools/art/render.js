@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), { chromium } = require('playwr
 const H = require('./heroes'), B = require('./beasts');
 const out = path.resolve(process.argv[2]), only = process.argv[3] || '';
 const IDS = ['jian', 'fan', 'lotus', 'rifle', 'shade', 'tiger'];
-const CLIPS = 'idle run jump fall jab cross uppercut kick airKick attack hit prone A1'.split(' ');
+const CLIPS = 'idle run jump fall jab cross uppercut kick airKick attack hit prone climb A1'.split(' ');
 const jobs = [];
 const sheet = fn => H.svg(1536, 192, H.seq(8, i => H.g(i * 192, 0, H.unify(fn(i)))));
 IDS.forEach((id, n) => CLIPS.forEach(c => jobs.push([`heroes/${id}/${c}`, () => sheet(i => H.art(n, c, i)), 1536, 192])));
