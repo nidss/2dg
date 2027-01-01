@@ -37,3 +37,5 @@ for art in (src / 'art').glob('*.png'):
     if art.stem != 'world':
         Image.open(art).convert('RGB').save(root / 'assets/bg' / (art.stem + '.jpg'), quality=85)
 (root / 'data.js').write_text('const DATA = ' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n', 'utf-8')
+import asset_manifest
+asset_manifest.write()

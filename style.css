@@ -60,10 +60,20 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 .hint{color:#8a7896}
 .sklist{width:29em;display:grid;grid-template-columns:1fr 1fr;gap:.45em;align-content:start;overflow:auto}
 .skill{display:flex;align-items:center;gap:.5em;background:#f3e8dc;border:.14em solid #d8c9dc;border-radius:.9em;padding:.35em .45em;cursor:pointer;touch-action:pan-y}
+.picks .skill img{width:2.5em;height:2.5em}
 .skill.on{border-color:#ffb52e;background:#fff3cf}
 .skill img{width:3em;height:3em;flex:none}.skill div{flex:1;min-width:0;line-height:1.25}
 .skill strong{display:block;font-weight:500;font-size:.85em}.skill small{white-space:nowrap;font-size:.66em;color:#8a7896}
 .btn.plus{padding:0;width:1.9em;height:1.9em;flex:none;border-radius:50%}
+.slots{width:15.4em}.grow{flex:1;min-width:0}
+.slotgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:.4em}
+#ui .slot{position:relative;padding:.3em .2em;height:6.6em;min-width:0;border:.16em solid #b9a9c9;border-radius:.8em;background:#f3e8dc;display:flex;flex-direction:column;align-items:center;gap:.15em;overflow:hidden}
+#ui .slot.on{border-color:#ffb52e;background:#fff3cf}
+.slot img{width:2.7em;height:2.7em;pointer-events:none}.slot em{font-style:normal;font-size:.75em;color:#9b8aa8;height:3.6em;display:flex;align-items:center}
+.slot i{font-style:normal;font-size:.8em;line-height:1.2;color:#fff;background:#7a62cf;border-radius:.6em;padding:0 .55em}
+.slot small{font-size:.58em;line-height:1.3;max-width:100%;text-align:center}
+.picks{width:auto;flex:1;min-height:0}
+.badge{font-weight:500;font-size:.8em;color:#fff;background:#7a62cf;border-radius:.6em;padding:.05em .55em}
 .pts{text-align:center;background:linear-gradient(#a591ef,#7a62cf);color:#fff;border-radius:1em;padding:.1em}
 .next{color:#2f9a50}
 .ghost{position:fixed;width:52px;height:52px;transform:translate(-50%,-60%);pointer-events:none;z-index:9;filter:drop-shadow(0 4px 4px #0006)}

@@ -12,14 +12,14 @@ const STAGE_NAMES = ['ยอดกระบี่เมฆา', 'เวหาด
 const RANGED = { fan: '#b6a0ff', rifle: '#ffd25a', shade: '#ff7188', lotus: '#ffcd78' };
 
 // ---------- โหลดภาพ ----------
-// VER ต้องเปลี่ยนทุกครั้งที่ภาพเปลี่ยน กันเบราว์เซอร์ใช้ภาพเก่าคู่กับโค้ดใหม่
-const VER = '?v=7', images = {}, bitmaps = {};
+// assets.js มีรหัสเนื้อหาของทุกภาพ ใส่ต่อท้ายที่อยู่ ภาพเปลี่ยนเมื่อไรเบราว์เซอร์จะไม่ใช้ของเก่า
+const images = {}, bitmaps = {}, url = path => `${path}?h=${ASSETS[path.slice(7)]}`;
 function img(path) {
   return bitmaps[path] || raw(path);
 }
 // ภาพต้นฉบับขนาดเต็ม ใช้ในหน้าเลือกตัวละครและรูปหน้า
 function raw(path) {
-  if (!images[path]) { images[path] = new Image(); images[path].src = path + VER; }
+  if (!images[path]) { images[path] = new Image(); images[path].src = url(path); }
   return images[path];
 }
 const heroImg = (h, k) => img(`assets/heroes/${h.id}/${k}.webp`);
@@ -27,33 +27,16 @@ const mobImg = (m, k) => img(`assets/monsters/${m.code}/${k}.webp`);
 const sceneImg = k => img(`assets/scenery/${STAGES[stage]}/${k}.webp`);
 // ---------- โหลดทรัพยากรทั้งหมดตอนเปิดเกม ----------
 const load = { done: 0, total: 1, bad: 0 };
-function allAssets() {
-  const out = [];
-  for (const h of DATA.heroes) {
-    for (const k in h.clips) out.push(`assets/heroes/${h.id}/${k}.webp`);
-    for (const s of SKILLS[h.id]) out.push(`assets/skills/${h.id}-${s.key}.webp`);
-  }
-  for (const m of DATA.monsters) for (const k in m.clips) out.push(`assets/monsters/${m.code}/${k}.webp`);
-  for (const r of STAGES) {
-    out.push(`assets/bg/${r}.jpg`);
-    for (const k of ['ground', 'island240', 'island480', 'island840', 'rope', 'deco0', 'deco1', 'deco2']) out.push(`assets/scenery/${r}/${k}.webp`);
-  }
-  for (const k in USABLE) out.push(`assets/items/${k}.webp`);
-  for (let t = 0; t < TIER_NAME.length; t++) {
-    for (const k in SLOTS) if (k !== 'weapon') out.push(`assets/items/${k}-${t}.webp`);
-    for (const h in WEAPON_NAME) out.push(`assets/items/weapon-${h}-${t}.webp`);
-  }
-  return out;
-}
-// โหลดพร้อมกันทีละ 12 ไฟล์ ไฟล์ที่พลาดลองใหม่ 2 ครั้งก่อนข้าม
-async function loadAll() {
-  const list = allAssets(); load.total = list.length;
+const allAssets = () => Object.keys(ASSETS).map(k => 'assets/' + k);
+async function loadAll(list, lanes = 12, quiet = false) {
+  if (!quiet) load.total = list.length;
   const one = async path => {
     for (let n = 0; n < 3; n++) {
       const ok = await new Promise(r => {
-        const i = images[path] || (images[path] = new Image());
+        const old = images[path], i = old || (images[path] = new Image());
+        if (old && old.complete && old.naturalWidth) return r(true);
         i.onload = () => r(true); i.onerror = () => r(false);
-        i.src = path + VER + (n ? '&retry=' + n : '');
+        if (!old || n || i.complete) i.src = url(path) + (n ? '&retry=' + n : '');
       });
       if (ok) return;
       await new Promise(r => setTimeout(r, 600 * (n + 1)));
@@ -61,7 +44,7 @@ async function loadAll() {
     load.bad++; console.warn('โหลดไม่สำเร็จ', path);
   };
   let at = 0;
-  await Promise.all([...Array(12)].map(async () => { while (at < list.length) { await one(list[at++]); load.done++; } }));
+  await Promise.all([...Array(lanes)].map(async () => { while (at < list.length) { await one(list[at++]); if (!quiet) load.done++; } }));
 }
 // ความกว้างที่ภาพจะโชว์จริงบนจอ (พิกเซล) ชีตตัวละครต้องหาร 8 ลงตัว
 function shownWidth(path, iw, k) {
@@ -89,7 +72,7 @@ async function prepare(quiet, hero = player.hero, at = stage) {
       try {
         if (quiet) await new Promise(r => setTimeout(r, 30)); // เว้นจังหวะให้หน้าจอไม่ค้าง
         if (id !== holdId) return;
-        const i = raw(n);
+        const i = raw(n); if (!i.complete) await i.decode();
         const w = shownWidth(n, i.naturalWidth, k), o = { resizeWidth: w, resizeHeight: Math.round(i.naturalHeight * w / i.naturalWidth), resizeQuality: 'medium' };
         const b = await createImageBitmap(i, o).catch(() => createImageBitmap(i));
         if (id !== holdId) { b.close(); return; }
@@ -114,7 +97,8 @@ addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() =>
 // ---------- อินพุต ----------
 const keys = {}, pressed = {};
 function down(code) {
-  if (!keys[code]) pressed[code] = true;
+  // จำไว้ด้วยว่าตอนกดกำลังกดลงอยู่ไหม แตะเร็วแล้วปล่อยลงก่อนท่าออกก็ยังเสยได้
+  if (!keys[code]) pressed[code] = keys.ArrowDown || keys.KeyS ? 'low' : true;
   keys[code] = true;
 }
 addEventListener('keydown', e => { if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); down(e.code); });
@@ -235,6 +219,7 @@ const MOVES = {
   kick:     { pct: 72,  reach: 95,  hit: 3, fps: 18 },
   airKick:  { pct: 82,  reach: 95,  hit: 2, fps: 16 },
   attack:   { pct: 92,  reach: 130, hit: 3, fps: 18 },
+  launch:   { pct: 95,  reach: 95,  hit: 3, fps: 20, clip: 'uppercut' }, // ลง + ต่อย/เตะ เสยมอนลอย
 };
 // ท่าโจมตีธรรมดาต่อกัน 4 จังหวะ สลับปุ่มกลางคันได้ จังหวะที่ 4 คือท่าปิด แรงขึ้นและดันศัตรูไกลขึ้น
 const CHAIN = {
@@ -246,15 +231,18 @@ const moveOf = p => p.skill ? CAST : MOVES[p.action];
 
 function act(name) {
   const p = player;
-  p.action = name; p.clip = name; p.t = 0; p.hitDone = new Set(); p.fired = false; p.swung = false; p.skill = null;
+  p.action = name; p.clip = MOVES[name]?.clip || name; p.t = 0; p.hitDone = new Set(); p.fired = false; p.swung = false; p.skill = null;
   if (name === 'attack') sfx('w_' + p.hero.id); else if (MOVES[name]) sfx(name.toLowerCase().includes('kick') ? 'kick' : 'punch');
 }
 
 function strike(key) {
   const p = player, move = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+  const low = (p.buf && p.buf.low) || keys.ArrowDown || keys.KeyS;
   p.buf = null; p.chain = p.chainT > 0 ? (p.chain + 1) % 4 : 0; p.chainT = 0.8;
   if (move) p.dir = move;
-  act(key === 'KeyK' && !p.ground ? 'airKick' : CHAIN[key][p.chain]);
+  const launch = key !== 'KeyL' && p.ground && low;
+  if (launch) { p.chain = -1; sfx('launch'); } // ท่าถัดไปเริ่มชุดใหม่ ต่อคอมโบกลางอากาศได้
+  act(launch ? 'launch' : key === 'KeyK' && !p.ground ? 'airKick' : CHAIN[key][p.chain]);
   p.fin = p.chain === 3; if (p.fin) sfx('finish');
   // ก้าวเข้าหาศัตรูตัวใกล้สุดด้านหน้าให้พอดีระยะ ไม่มีเป้าก็ก้าวนิดเดียว
   const gap = Math.min(...mobs.filter(m => m.clip !== 'defeat' && Math.abs(m.y - p.y) < 80 && (m.x - p.x) * p.dir > 0).map(m => (m.x - p.x) * p.dir - 30 * m.scale));
@@ -336,6 +324,7 @@ function damageMob(m, pct, dir, basic, fin) {
   sfx(crit ? 'crit' : 'hit');
   sparks.push({ x: m.x - dir * 12, y: m.y - 50 * m.scale, life: 0.25, r: (m.boss ? 46 : 34) * (crit ? 1.4 : 1), a: Math.random() * 6 });
   m.flash = 0.12;
+  if (m.air) m.vy = Math.min(m.vy, fin ? 500 : -300); // โดนซ้ำกลางอากาศจะเด้งค้างไว้
   if (m.hp <= 0) {
     m.clip = 'defeat'; m.t = 0;
     sfx(m.boss ? 'bossdie' : 'pop'); if (!m.boss) respawns.push({ m, t: 9 });
@@ -380,11 +369,10 @@ function updatePlayer(dt) {
   if (p.buffs.some(b => b.t <= 0)) { p.buffs = p.buffs.filter(b => b.t > 0); clampVitals(); ui.stale = true; }
   HOT_KEYS.forEach((k, i) => { if (pressed[k]) { if (p.action && p.hot[i] && p.hot[i].skill) p.buf = { k, i, t: 0.45 }; else useHot(i); } });
   // จำปุ่มที่กดระหว่างติดท่าไว้สั้น ๆ แล้วออกท่าให้ทันทีที่ว่าง คอมโบจึงต่อเนื่อง
-  for (const k of ['KeyJ', 'KeyK', 'KeyL', 'Space']) if (pressed[k]) p.buf = { k, t: 0.25 };
+  for (const k of ['KeyJ', 'KeyK', 'KeyL', 'Space']) if (pressed[k]) p.buf = { k, t: 0.25, low: pressed[k] === 'low' };
   if (p.buf && (p.buf.t -= dt) <= 0) p.buf = null;
-  // J K L กดค้างได้ ตีต่อเนื่องเอง
-  const want = k => pressed[k] || (p.buf && p.buf.k === k) || (k !== 'Space' && keys[k]);
-  p.air = p.ground ? 0 : (p.air || 0) + dt;
+  const want = k => pressed[k] || (p.buf && p.buf.k === k);
+  p.air = p.ground ? 0 : (p.air || 0) + dt; if (p.ground) p.hang = 0;
   // ท่าธรรมดาที่ปล่อยดาเมจไปแล้วตัดเข้าท่าถัดไปหรือสกิลได้เลย ไม่ต้องรอจบท่า
   const mvNow = !p.skill && MOVES[p.action];
   if (mvNow && p.t * mvNow.fps >= mvNow.hit + 3 && ((p.buf && p.buf.k !== 'Space') || ['KeyJ', 'KeyK', 'KeyL'].some(want))) p.action = null;
@@ -437,11 +425,11 @@ function updatePlayer(dt) {
   if (p.action) {
     const mv = moveOf(p);
     const fps = mv ? mv.fps : p.action === 'fall' ? 10 : 16;
-    const frame = Math.floor(p.t * fps), n = c[p.action].n;
+    const frame = Math.floor(p.t * fps), n = c[p.clip].n;
     if (mv && frame >= mv.hit - 1 && !p.swung) {
       p.swung = true;
       const gun = p.action === 'attack' && RANGED[p.hero.id];
-      if (!gun && !p.skill) slashes.push({ kind: p.action, dir: p.dir, life: 0.22, max: 0.22, flip: p.chain % 2 === 1 && !p.fin, fin: p.fin });
+      if (!gun && !p.skill) slashes.push({ kind: p.clip, dir: p.dir, life: 0.22, max: 0.22, flip: p.chain % 2 === 1 && !p.fin, fin: p.fin || p.action === 'launch' });
     }
     if (p.skill) { if (frame >= mv.hit && !p.fired) { p.fired = true; releaseSkill(p, p.skill); } }
     else if (mv && frame >= mv.hit && frame <= mv.hit + 2) {
@@ -450,7 +438,11 @@ function updatePlayer(dt) {
       } else {
         for (const m of mobs) {
           const dx = (m.x - p.x) * p.dir, dy = Math.abs((m.y - 50 * m.scale) - (p.y - 60));
-          if (!p.hitDone.has(m) && dx > -20 && dx < mv.reach + (p.fin ? 25 : 0) + 30 * m.scale && dy < 90) { p.hitDone.add(m); damageMob(m, mv.pct, Math.sign(m.x - p.x) || p.dir, true, p.fin); }
+          if (!p.hitDone.has(m) && dx > -20 && dx < mv.reach + (p.fin ? 25 : 0) + 30 * m.scale && dy < 90) { p.hitDone.add(m); damageMob(m, mv.pct, Math.sign(m.x - p.x) || p.dir, true, p.fin);
+            if (p.action === 'launch' && !m.boss) { m.air = true; m.vy = -820; m.kb = p.dir * 50; puffs(m.x, m.y, 6); }
+            // ตีโดนกลางอากาศแล้วตัวละครค้างอยู่แป๊บหนึ่ง จำกัด 4 ครั้งต่อการกระโดด
+            if (!p.ground && p.hang < 4) { p.hang++; p.vy = Math.min(p.vy, -170); }
+          }
         }
       }
     }
@@ -472,9 +464,13 @@ function updateMob(m, dt) {
   m.t += dt; m.cool -= dt; m.flash = (m.flash || 0) - dt;
   m.age += dt; m.x += m.kb * dt; m.kb *= Math.pow(0.002, dt);
   m.x = Math.max(m.area.l, Math.min(m.area.r, m.x));
+  if (m.air) {
+    m.vy += 1500 * dt; m.y += m.vy * dt;
+    if (m.y >= m.area.y) { m.y = m.area.y; m.air = false; m.cool = Math.max(m.cool, 0.5); puffs(m.x, m.y, 5); sfx('land', 0.8); if (m.clip === 'hit') { m.clip = 'idle'; m.t = 0; } }
+  }
   const done = m.t * clip.fps >= clip.n;
   if (m.clip === 'defeat') { if (done) m.gone = true; return; }
-  if (m.clip === 'hit') { if (done) { m.clip = 'idle'; m.t = 0; } return; }
+  if (m.clip === 'hit') { if (m.air) m.t = Math.min(m.t, 2.5 / clip.fps); else if (done) { m.clip = 'idle'; m.t = 0; } return; }
 
   const dx = p.x - m.x, reach = 65 * m.scale + 20, sameLevel = Math.abs(p.y - m.y) < 70 * m.scale;
   const inArea = p.x > m.area.l - 80 && p.x < m.area.r + 80;
@@ -522,10 +518,10 @@ function update(dt) {
     return;
   }
   // เปิดหน้าต่างอยู่ = หยุดเวลาในเกม กดเลขเพื่อใส่ปุ่มลัดได้
-  if (pressed.KeyI) openWin('bag'); if (pressed.KeyO) openWin('skill');
+  if (pressed.KeyI) openWin('bag'); if (pressed.KeyO) openWin('skill'); if (pressed.KeyH) openWin('hot');
   if (ui.open) {
     if (pressed.Escape) { ui.open = null; ui.stale = true; }
-    HOT_KEYS.forEach((k, i) => { const h = pressed[k] && hotOf(ui.sel); if (h) setHot(i, h); });
+    HOT_KEYS.forEach((k, i) => { if (pressed[k]) slotTap(i); });
     return;
   }
   if (pressed.KeyP || pressed.Escape) { state = 'pause'; return; }
@@ -766,10 +762,13 @@ function drawWorld() {
     if (!seen(m.x, 200)) continue;
     ctx.globalAlpha = Math.min(1, m.age * 2);
     const c = m.def.clips[m.clip], f = Math.floor(m.t * c.fps * c.s), loop = m.clip === 'idle' || m.clip === 'move';
-    if (m.clip !== 'defeat') blob(m.x, m.y + 1, 38 * m.scale, 7 * m.scale, '#3b204044');
+    if (m.clip !== 'defeat') { const far = Math.max(0.5, 1 - (m.area.y - m.y) / 400); blob(m.x, m.area.y + 1, 38 * m.scale * far, 7 * m.scale * far, '#3b204044'); }
     const fr = loop ? f % (c.n * c.s) : Math.min(f, c.n * c.s - 1), im = mobImg(m.def, m.clip);
+    ctx.save();
+    if (m.air) { ctx.translate(m.x, m.y - 45); ctx.rotate(-m.dir * Math.max(-0.5, Math.min(0.5, m.vy / -1400))); ctx.translate(-m.x, 45 - m.y); } // เอนตัวตอนลอย
     sprite(im, fr, m.x, m.y + 2, m.dir, m.scale);
     if (m.flash > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = m.flash * 4; sprite(im, fr, m.x, m.y + 2, m.dir, m.scale); ctx.globalCompositeOperation = 'source-over'; }
+    ctx.restore();
     if (m.clip !== 'defeat' && !m.boss && m.hp < m.max) bar(m.x - 42, m.y - 118, 84, m.hp, m.max, '#ff9aa4', '#ee4560', 10);
     ctx.globalAlpha = 1;
   }
@@ -836,7 +835,7 @@ function drawHud() {
   if (boss && p.x > ARENA - 200) { text(boss.def.name, W / 2, 28, 17, '#ffe9a8'); bar(W / 2 - 180, 37, 360, boss.hp, boss.max, '#ff9aa4', '#d8324f', 12); }
   if (stage === 0 && p.x < 900) {
     text('←→ วิ่ง   Space กระโดด   ↑↓ ปีนเชือก   ↓+Space ลงจากชาน', W / 2, 100, 15);
-    text('J หมัด   K เตะ   L อาวุธ (กดค้างได้)   1-4 Q E R U ปุ่มลัด   I กระเป๋า   O สกิล', W / 2, 122, 15);
+    text('J หมัด   K เตะ   L อาวุธ   ↓+J/K เสยลอย   I กระเป๋า   O สกิล   H ปุ่มลัด', W / 2, 122, 15);
   }
 }
 
@@ -884,7 +883,7 @@ function drawSelect() {
   });
   const b = 1 + Math.sin(clock * 4) * 0.03;
   ctx.save(); ctx.translate(W / 2, 443); ctx.scale(b, b); round(-110, -30, 220, 56, 28, vgrad(-30, 26, '#ffe38a', '#ff9f43'), '#3b2040', 4); text(readSaveCached(DATA.heroes[sel].id) ? 'เล่นต่อ' : 'เริ่มเกม', 0, 8, 28); ctx.restore();
-  text('J หมัด • K เตะ • L อาวุธ • Space กระโดด • ↑↓ ปีนเชือก • I กระเป๋า • O สกิล', W / 2, 508, 15);
+  text('J หมัด • K เตะ • L อาวุธ • Space กระโดด • ↑↓ ปีนเชือก • I กระเป๋า • O สกิล • H ปุ่มลัด', W / 2, 508, 15);
 }
 
 function overlay(title, sub) {
@@ -963,11 +962,28 @@ function watch(raw) {
   if (avg > 0.0215 && quality > 0.5) { pace.last = avg; pace.old = quality; quality *= 0.75; }
 }
 
+// เปิดที่เก็บภาพในเครื่อง (sw.js) ตอบ true ถ้ามีครบทุกไฟล์แล้ว และลบภาพรุ่นเก่าทิ้ง
+async function openStore(list) {
+  if (!('serviceWorker' in navigator) || !window.caches || location.protocol === 'file:') return false;
+  try {
+    await navigator.serviceWorker.register('sw.js');
+    // เปิดครั้งแรกรอให้ตัวเก็บพร้อมก่อนเริ่มโหลด ไม่งั้นไฟล์ช่วงแรกจะไม่ถูกเก็บ
+    if (!navigator.serviceWorker.controller) await Promise.race([new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })), new Promise(r => setTimeout(r, 2500))]);
+    const c = await caches.open('hokwithi-assets'), want = new Set(list.map(p => new URL(url(p), location.href).href)), have = new Set();
+    for (const q of await c.keys()) { if (want.has(q.url)) have.add(q.url); else if (q.url.includes('?h=')) c.delete(q); }
+    return have.size === want.size;
+  } catch { return false; } // โหมดส่วนตัวหรือพื้นที่เต็ม โหลดจากเน็ตตามเดิม
+}
+
 // เรียกจากท้าย ui.js เมื่อทุกสคริปต์พร้อม
 async function boot() {
   document.fonts.load('500 20px Mitr', 'กA');
   requestAnimationFrame(loop);
-  await Promise.all([loadAll(), Offline ? renderSfx().catch(() => {}) : 0]);
+  const all = allAssets(), local = await openStore(all);
+  // มีภาพครบในเครื่องแล้ว: เตรียมแค่หน้าเลือกตัวละครแล้วเข้าเลย ที่เหลืออ่านจากเครื่องตามหลัง
+  const first = local ? all.filter(p => /\/(idle|run)\.webp/.test(p) && p.includes('/heroes/') || p.includes('/bg/jian') || p.includes('/skills/')) : all;
+  await Promise.all([loadAll(first), Offline ? renderSfx().catch(() => {}) : 0]);
   if (load.bad) toast(`โหลดภาพไม่สำเร็จ ${load.bad} ไฟล์ ลองรีเฟรชหน้า`);
   state = 'select';
+  if (local) loadAll(all, 4, true);
 }

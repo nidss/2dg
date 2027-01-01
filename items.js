@@ -128,7 +128,7 @@ function dropLoot(m) {
     if (R() < 0.01) out.push({ id: 'elix', n: 1 });
   }
   if (out.length) sfx('drop');
-  out.forEach((item, i) => drops.push({ item, x: m.x, y: m.y - 40, vx: (i - (out.length - 1) / 2) * 90 + (R() - 0.5) * 30, vy: -420 - R() * 120, floor: m.y, area: m.area, age: 0 }));
+  out.forEach((item, i) => drops.push({ item, x: m.x, y: m.y - 40, vx: (i - (out.length - 1) / 2) * 90 + (R() - 0.5) * 30, vy: -420 - R() * 120, floor: m.area.y, area: m.area, age: 0 }));
 }
 function updateDrops(dt) {
   const p = player;

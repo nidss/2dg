@@ -16,3 +16,6 @@ def conv(f):
 if __name__ == '__main__':
     with ProcessPoolExecutor() as ex:
         list(ex.map(conv, src.rglob('*.png')))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import asset_manifest
+    asset_manifest.write()

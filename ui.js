@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const ui = { open: null, sel: null, stale: true };
 const KEY_LABEL = ['1', '2', '3', '4', 'Q', 'E', 'R', 'U'];
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
-const pic = src => `<img src="${src + VER}" alt="" draggable="false">`;
+const pic = src => `<img src="${url(src)}" alt="" draggable="false">`;
 
 function toast(msg, color) {
   const t = el('div', 'toast'); t.textContent = msg; if (color) t.style.borderColor = color;
@@ -69,17 +69,23 @@ const hotEls = KEY_LABEL.map((k, i) => {
   b.addEventListener('pointerdown', () => { if (!ui.open && state === 'play') useHot(i); });
   b.addEventListener('click', () => {
     if (!ui.open || justDropped()) return;
-    const h = hotOf(ui.sel); if (h) { setHot(i, h); toast(`ใส่ปุ่ม ${k} แล้ว`); } else toast('เลือกยาหรือสกิลก่อน แล้วแตะช่องนี้');
+    slotTap(i);
   });
   b.addEventListener('contextmenu', e => { e.preventDefault(); if (ui.open) setHot(i, null); });
   grab(b, null, i); $('hotbar').append(b);
   return b;
 });
+// แตะช่องหรือกดปุ่มนั้นขณะเปิดหน้าต่าง: ถ้าเลือกยา/สกิลค้างไว้ก็ใส่เลย ไม่งั้นเปิดหน้าตั้งปุ่มลัดของช่องนี้
+function slotTap(i) {
+  const h = ui.open !== 'hot' && hotOf(ui.sel);
+  if (h) { setHot(i, h); toast(`ใส่ปุ่ม ${KEY_LABEL[i]} แล้ว`); } else { ui.open = 'hot'; ui.slot = i; ui.sel = null; }
+  ui.stale = true;
+}
 function drawHotbar() {
   player.hot.forEach((h, i) => {
     const b = hotEls[i], s = h && h.skill && SKILLS[player.hero.id].find(s => s.key === h.skill);
     b.innerHTML = (h ? pic(s ? skillIcon(s) : `assets/items/${h.item}.webp`) : '') + `<i>${KEY_LABEL[i]}</i>` + (h && h.item ? `<b>${countItem(h.item)}</b>` : '') + '<u></u>';
-    b.poor = undefined;
+    b.poor = undefined; b.classList.toggle('on', ui.open === 'hot' && ui.slot === i);
     b.classList.toggle('dim', !!h && !!h.item && !countItem(h.item));
   });
 }
@@ -193,18 +199,39 @@ function drawSkills(body) {
   body.append(list, info);
 }
 
+// หน้าตั้งปุ่มลัด: เลือกปุ่มทางซ้าย แล้วเลือกสิ่งที่จะใส่ทางขวา
+ui.slot = 0;
+function drawHot(body) {
+  const p = player, left = el('div', 'col slots'), grid = el('div', 'slotgrid'), list = el('div', 'sklist picks'), cur = p.hot[ui.slot], same = h => cur && cur.skill === h.skill && cur.item === h.item;
+  p.hot.forEach((h, i) => {
+    const s = h && h.skill && SKILLS[p.hero.id].find(s => s.key === h.skill), b = el('button', 'slot' + (i === ui.slot ? ' on' : ''), `<i>${KEY_LABEL[i]}</i>${h ? pic(s ? skillIcon(s) : `assets/items/${h.item}.webp`) : '<em>ว่าง</em>'}<small>${h ? (s ? s.name : USABLE[h.item].name) : ''}</small>`);
+    b.tabIndex = -1; b.dataset.hot = i; b.onclick = () => { if (justDropped()) return; ui.slot = i; ui.stale = true; sfx('ui'); };
+    if (h) grab(b, null, i); grid.append(b);
+  });
+  const out = act_('เอาออกจากปุ่ม ' + KEY_LABEL[ui.slot], () => setHot(ui.slot, null), 'red'); out.disabled = !cur;
+  left.append(el('h3', '', '1. เลือกปุ่ม'), grid, out);
+  const add = (h, icon, name, note, dim) => {
+    const at = p.hot.findIndex(x => x && x.skill === h.skill && x.item === h.item), r = el('div', 'skill' + (same(h) ? ' on' : '') + (dim ? ' dim' : ''), pic(icon) + `<div><strong>${name}</strong><small>${note}</small></div>` + (at >= 0 ? `<b class="badge">${KEY_LABEL[at]}</b>` : ''));
+    r.onclick = () => { if (!same(h)) { setHot(ui.slot, h); sfx('equip'); } ui.stale = true; }; list.append(r);
+  };
+  for (const s of SKILLS[p.hero.id]) if (s.kind !== 'pas' && skillLv(s.key)) add({ skill: s.key }, skillIcon(s), s.name, `สกิล · Lv.${skillLv(s.key)}`);
+  for (const k in USABLE) { const n = countItem(k); add({ item: k }, `assets/items/${k}.webp`, USABLE[k].name, `${USABLE[k].desc} · มี ${n}`, !n); }
+  const right = el('div', 'col grow'); right.append(el('h3', '', `2. เลือกสกิลหรือยาที่จะใส่ปุ่ม ${KEY_LABEL[ui.slot]}`), list);
+  body.append(left, right);
+}
+
 function drawWin() {
   const w = $('win'), at = w.querySelector('.sklist')?.scrollTop || 0;
   w.hidden = !ui.open; if (!ui.open) return;
   const head = el('div', 'head'), body = el('div', 'body');
-  for (const [k, n] of [['bag', 'กระเป๋า / สวมใส่'], ['skill', `สกิล${player.pts ? ` (${player.pts})` : ''}`]]) head.append(act_(n, () => { ui.open = k; ui.sel = null; }, 'tab' + (ui.open === k ? ' on' : '')));
+  for (const [k, n] of [['bag', 'กระเป๋า / สวมใส่'], ['skill', `สกิล${player.pts ? ` (${player.pts})` : ''}`], ['hot', 'ตั้งปุ่มลัด']]) head.append(act_(n, () => { ui.open = k; ui.sel = null; }, 'tab' + (ui.open === k ? ' on' : '')));
   const x = act_('✕', () => { ui.open = null; }, 'x'); x.setAttribute('aria-label', 'ปิด'); head.append(x);
-  (ui.open === 'bag' ? drawBag : drawSkills)(body);
+  ({ bag: drawBag, skill: drawSkills, hot: drawHot })[ui.open](body);
   w.replaceChildren(head, body);
   const l = w.querySelector('.sklist'); if (l) l.scrollTop = at;
 }
 
-$('mBag').onclick = () => openWin('bag'); $('mSkill').onclick = () => openWin('skill');
+$('mBag').onclick = () => openWin('bag'); $('mSkill').onclick = () => openWin('skill'); $('mHot').onclick = () => openWin('hot');
 // ---------- เสียง ----------
 for (const k of ['mus', 'sfx']) {
   const r = $('v_' + k); r.value = snd.set[k] * 100;
@@ -219,7 +246,7 @@ addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) toggleMut
 $('quit').onclick = () => { isDirty = true; save(); state = 'select'; };
 $('wipe').onclick = () => { const h = DATA.heroes[sel]; if (confirm(`ลบข้อมูลของ ${h.name} แล้วเริ่มใหม่ตั้งแต่เลเวล 1?`)) { localStorage.removeItem(SAVE(h.id)); } };
 // ไม่ให้ปุ่ม DOM ค้างโฟกัส ไม่งั้น Space จะไปกดปุ่มแทนการกระโดด
-$('ui').addEventListener('click', e => { document.activeElement?.blur(); if (e.target.closest('.btn,#win .cell,.skill')) sfx('ui'); });
+$('ui').addEventListener('click', e => { document.activeElement?.blur(); if (e.target.closest('.btn,#win .cell,.skill:not(.picks .skill)')) sfx('ui'); });
 
 function syncUi() {
   const ds = $('wrap').dataset;
